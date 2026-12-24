@@ -1,6 +1,5 @@
 package com.example.bdbusiness.ui
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.bdbusiness.data.BdAdminLog
@@ -19,8 +18,6 @@ import com.example.bdbusiness.data.BdTab
 import com.example.bdbusiness.data.BdUiDetail
 import com.example.bdbusiness.data.BdUserReport
 import com.example.bdbusiness.data.BusinessSortOption
-import com.example.bdbusiness.data.unwrapFirestoreErrorMessage
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -28,18 +25,19 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * Isolated ViewModel for BD Business & Offers, strictly keyed by Firebase UID.
+ * Isolated ViewModel for BD Business & Offers.
+ * Uses the existing RM Suite logged-in user (no Google Sign-In required).
  */
 class BdBusinessViewModel(
-  private val uid: String,
-  private val email: String?,
-  private val emailVerified: Boolean,
+  private val userCode: String,
+  private val userDisplayLabel: String,
+  isModuleAdmin: Boolean,
   private val repository: BdRepository
 ) : ViewModel() {
 
@@ -52,36 +50,31 @@ class BdBusinessViewModel(
   private val _detail = MutableStateFlow<BdUiDetail>(BdUiDetail.None)
   val detail: StateFlow<BdUiDetail> = _detail.asStateFlow()
 
-  private val _isAdmin = MutableStateFlow(false)
+  private val _isAdmin = MutableStateFlow(isModuleAdmin)
   val isAdmin: StateFlow<Boolean> = _isAdmin.asStateFlow()
 
   private val _toast = MutableSharedFlow<String>(extraBufferCapacity = 8)
   val toast: SharedFlow<String> = _toast.asSharedFlow()
 
-  private val _loadError = MutableStateFlow<String?>(null)
-  val loadError: StateFlow<String?> = _loadError.asStateFlow()
-
-  // User GPS location state (null until permission granted and fix retrieved)
   private val _userLatLng = MutableStateFlow<Pair<Double, Double>?>(null)
   val userLatLng: StateFlow<Pair<Double, Double>?> = _userLatLng.asStateFlow()
 
-  // Recently viewed IDs (session memory)
   private val _recentlyViewedBusinessIds = MutableStateFlow<List<String>>(emptyList())
   val recentlyViewedBusinessIds: StateFlow<List<String>> = _recentlyViewedBusinessIds.asStateFlow()
 
   private val _recentlyViewedOfferIds = MutableStateFlow<List<String>>(emptyList())
   val recentlyViewedOfferIds: StateFlow<List<String>> = _recentlyViewedOfferIds.asStateFlow()
 
-  // ===== Business Filters =====
+  // Business filters
   val bizQuery = MutableStateFlow("")
   val bizDivision = MutableStateFlow("ALL")
   val bizDistrict = MutableStateFlow("ALL")
   val bizUpazila = MutableStateFlow("")
   val bizCategory = MutableStateFlow("ALL")
-  val bizRadiusKm = MutableStateFlow<Int?>(null) // null = All Bangladesh
+  val bizRadiusKm = MutableStateFlow<Int?>(null)
   val bizSort = MutableStateFlow(BusinessSortOption.RECENTLY_ADDED)
 
-  // ===== Offer Filters =====
+  // Offer filters
   val offerQuery = MutableStateFlow("")
   val offerQuickFilter = MutableStateFlow("All")
   val offerTypeFilter = MutableStateFlow("ALL")
@@ -90,65 +83,27 @@ class BdBusinessViewModel(
   val offerMinCashback = MutableStateFlow(0.0)
   val offerIncludeExpired = MutableStateFlow(false)
 
-  // ===== Live Firestore Streams =====
-  val businesses: StateFlow<List<BdBusiness>> = repository.observeBusinesses()
-    .catch { e ->
-      if (e is CancellationException && e.cause == null) throw e
-      _loadError.value = unwrapFirestoreErrorMessage(e)
-      emit(emptyList())
-    }
+  // Local reactive streams
+  val businesses: StateFlow<List<BdBusiness>> = repository.businesses
+  val offers: StateFlow<List<BdOffer>> = repository.offers
+  val savedBusinesses: StateFlow<List<BdSavedBusiness>> = repository.savedBusinesses
+    .map { list -> list.filter { it.userId == userCode } }
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-  val offers: StateFlow<List<BdOffer>> = repository.observeOffers()
-    .catch { e ->
-      if (e is CancellationException && e.cause == null) throw e
-      _loadError.value = unwrapFirestoreErrorMessage(e)
-      emit(emptyList())
-    }
+  val savedOffers: StateFlow<List<BdSavedOffer>> = repository.savedOffers
+    .map { list -> list.filter { it.userId == userCode } }
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-  val savedBusinesses: StateFlow<List<BdSavedBusiness>> = repository.observeSavedBusinesses(uid)
-    .catch { e ->
-      if (e is CancellationException && e.cause == null) throw e
-      emit(emptyList())
-    }
+  val searchHistory: StateFlow<List<BdSearchHistory>> = repository.searchHistory
+    .map { list -> list.filter { it.userId == userCode } }
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-  val savedOffers: StateFlow<List<BdSavedOffer>> = repository.observeSavedOffers(uid)
-    .catch { e ->
-      if (e is CancellationException && e.cause == null) throw e
-      emit(emptyList())
-    }
+  val notifications: StateFlow<List<BdNotification>> = repository.notifications
+    .map { list -> list.filter { it.userId == userCode } }
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-  val searchHistory: StateFlow<List<BdSearchHistory>> = repository.observeSearchHistory(uid)
-    .catch { e ->
-      if (e is CancellationException && e.cause == null) throw e
-      emit(emptyList())
-    }
+  val userReports: StateFlow<List<BdUserReport>> = repository.userReports
+    .map { list -> if (isModuleAdmin) list else list.filter { it.userId == userCode } }
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+  val sources: StateFlow<List<BdDataSource>> = repository.sources
+  val adminLogs: StateFlow<List<BdAdminLog>> = repository.adminLogs
 
-  val notifications: StateFlow<List<BdNotification>> = repository.observeNotifications(uid)
-    .catch { e ->
-      if (e is CancellationException && e.cause == null) throw e
-      emit(emptyList())
-    }
-    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-  private val _userReports = MutableStateFlow<List<BdUserReport>>(emptyList())
-  val userReports: StateFlow<List<BdUserReport>> = _userReports.asStateFlow()
-
-  val sources: StateFlow<List<BdDataSource>> = repository.observeSources()
-    .catch { e ->
-      if (e is CancellationException && e.cause == null) throw e
-      emit(emptyList())
-    }
-    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-  private val _adminLogs = MutableStateFlow<List<BdAdminLog>>(emptyList())
-  val adminLogs: StateFlow<List<BdAdminLog>> = _adminLogs.asStateFlow()
-
-  // ===== Live Dashboard Stats (Real Firestore Counts Only) =====
   val dashboardStats: StateFlow<BdDashboardStats> = combine(
     businesses, offers, savedBusinesses, savedOffers, notifications
   ) { bizList, offList, savedBiz, savedOff, notifList ->
@@ -168,11 +123,10 @@ class BdBusinessViewModel(
       expiringSoonOffers = offList.count { it.offerStatus == "EXPIRING_SOON" },
       savedItems = savedBiz.size + savedOff.size,
       unreadNotifications = notifList.count { it.readState == "UNREAD" },
-      openReports = _userReports.value.count { it.status == "OPEN" }
+      openReports = userReports.value.count { it.status == "OPEN" }
     )
   }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), BdDashboardStats())
 
-  // ===== Filtered Businesses =====
   val filteredBusinesses: StateFlow<List<Pair<BdBusiness, Double?>>> = combine(
     businesses, bizQuery, bizDivision, bizDistrict, bizCategory
   ) { list, q, div, dist, cat ->
@@ -210,11 +164,10 @@ class BdBusinessViewModel(
       BusinessSortOption.NEAREST_FIRST -> withDistance.sortedBy { it.second ?: Double.MAX_VALUE }
       BusinessSortOption.A_TO_Z -> withDistance.sortedBy { it.first.companyName.lowercase() }
       BusinessSortOption.RECENTLY_VERIFIED -> withDistance.sortedByDescending { it.first.lastVerifiedDate }
-      BusinessSortOption.RECENTLY_ADDED -> withDistance.sortedByDescending { it.first.createdAt?.seconds ?: 0L }
+      BusinessSortOption.RECENTLY_ADDED -> withDistance.sortedByDescending { it.first.createdAtMs }
     }
   }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-  // ===== Filtered Offers =====
   val filteredOffers: StateFlow<List<BdOffer>> = combine(
     offers, offerQuery, offerQuickFilter, offerTypeFilter, offerDistrictFilter
   ) { list, q, quick, type, dist ->
@@ -248,38 +201,13 @@ class BdBusinessViewModel(
     }
   }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-  // Duplicate offer groups for Admin Console
-  val duplicateOfferGroups: StateFlow<List<List<BdOffer>>> = offers.combine(_isAdmin) { list, _ ->
-    list.groupBy { it.duplicateHash.ifBlank { it.computeDuplicateHash() } }
-      .values
-      .filter { it.size > 1 }
-  }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-  init {
-    viewModelScope.launch {
-      val admin = repository.checkIsAdmin(uid, email, emailVerified)
-      _isAdmin.value = admin
-      // Observe userReports with correct query scope matching security rules
-      launch {
-        repository.observeUserReports(uid, admin)
-          .catch { e ->
-            if (e is CancellationException && e.cause == null) throw e
-            emit(emptyList())
-          }
-          .collect { _userReports.value = it }
-      }
-      if (admin) {
-        launch {
-          repository.observeAdminLogs()
-            .catch { e ->
-              if (e is CancellationException && e.cause == null) throw e
-              emit(emptyList())
-            }
-            .collect { _adminLogs.value = it }
-        }
-      }
+  val duplicateOfferGroups: StateFlow<List<List<BdOffer>>> = offers
+    .map { list ->
+      list.groupBy { it.duplicateHash.ifBlank { it.computeDuplicateHash() } }
+        .values
+        .filter { it.size > 1 }
     }
-  }
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
   fun toggleLanguage() {
     _language.value = if (_language.value == BdLanguage.EN) BdLanguage.BN else BdLanguage.EN
@@ -292,14 +220,12 @@ class BdBusinessViewModel(
 
   fun openBusinessDetail(businessId: String) {
     _detail.value = BdUiDetail.BusinessDetail(businessId)
-    val updated = (listOf(businessId) + _recentlyViewedBusinessIds.value).distinct().take(12)
-    _recentlyViewedBusinessIds.value = updated
+    _recentlyViewedBusinessIds.value = (listOf(businessId) + _recentlyViewedBusinessIds.value).distinct().take(12)
   }
 
   fun openOfferDetail(offerId: String) {
     _detail.value = BdUiDetail.OfferDetail(offerId)
-    val updated = (listOf(offerId) + _recentlyViewedOfferIds.value).distinct().take(12)
-    _recentlyViewedOfferIds.value = updated
+    _recentlyViewedOfferIds.value = (listOf(offerId) + _recentlyViewedOfferIds.value).distinct().take(12)
   }
 
   fun closeDetail() {
@@ -330,14 +256,10 @@ class BdBusinessViewModel(
     offerIncludeExpired.value = false
   }
 
-  fun dismissError() {
-    _loadError.value = null
-  }
-
   fun saveSearch(queryText: String, moduleType: String, district: String = "", category: String = "") {
     if (queryText.trim().length < 2) return
     viewModelScope.launch {
-      repository.recordSearch(queryText, moduleType, district, category)
+      repository.recordSearch(userCode, queryText, moduleType, district, category)
     }
   }
 
@@ -355,143 +277,111 @@ class BdBusinessViewModel(
   }
 
   fun deleteSearchHistory(id: String) {
-    viewModelScope.launch {
-      repository.deleteSearchHistoryItem(id)
-    }
+    viewModelScope.launch { repository.deleteSearchHistory(id) }
   }
 
   fun toggleSaveBusiness(business: BdBusiness) {
-    val isSaved = savedBusinesses.value.any { it.businessId == business.id }
     viewModelScope.launch {
-      repository.toggleSaveBusiness(business, isSaved)
-        .onSuccess { _toast.tryEmit(if (isSaved) "Removed from Saved" else "Saved business") }
-        .onFailure { _toast.tryEmit(unwrapFirestoreErrorMessage(it)) }
+      val savedNow = repository.toggleSaveBusiness(userCode, business)
+      _toast.tryEmit(if (savedNow) "Saved business" else "Removed from Saved")
     }
   }
 
   fun toggleSaveOffer(offer: BdOffer) {
-    val isSaved = savedOffers.value.any { it.offerId == offer.id }
     viewModelScope.launch {
-      repository.toggleSaveOffer(offer, isSaved)
-        .onSuccess { _toast.tryEmit(if (isSaved) "Removed from Saved" else "Saved offer") }
-        .onFailure { _toast.tryEmit(unwrapFirestoreErrorMessage(it)) }
+      val savedNow = repository.toggleSaveOffer(userCode, offer)
+      _toast.tryEmit(if (savedNow) "Saved offer" else "Removed from Saved")
     }
   }
 
   fun markNotificationRead(id: String) {
-    viewModelScope.launch {
-      repository.markNotificationRead(id)
-    }
+    viewModelScope.launch { repository.markNotificationRead(id) }
   }
 
   fun deleteNotification(id: String) {
-    viewModelScope.launch {
-      repository.deleteNotification(id)
-    }
+    viewModelScope.launch { repository.deleteNotification(id) }
   }
 
   fun submitReport(targetType: String, targetId: String, targetTitle: String, reason: String, details: String) {
     viewModelScope.launch {
-      repository.submitUserReport(targetType, targetId, targetTitle, reason, details)
-        .onSuccess { _toast.tryEmit("Report submitted for admin review.") }
-        .onFailure { _toast.tryEmit(unwrapFirestoreErrorMessage(it)) }
+      repository.submitUserReport(userCode, userDisplayLabel, targetType, targetId, targetTitle, reason, details)
+      _toast.tryEmit("Report submitted.")
     }
   }
 
   fun deleteOwnOpenReport(reportId: String) {
     viewModelScope.launch {
       repository.deleteOwnOpenReport(reportId)
-        .onSuccess { _toast.tryEmit("Report deleted.") }
-        .onFailure { _toast.tryEmit(unwrapFirestoreErrorMessage(it)) }
+      _toast.tryEmit("Report deleted.")
     }
   }
 
-  // ===== Admin Actions =====
   fun saveBusiness(business: BdBusiness, onDone: () -> Unit = {}) {
     viewModelScope.launch {
-      repository.saveBusiness(business)
-        .onSuccess {
-          _toast.tryEmit("Business saved.")
-          onDone()
-        }
-        .onFailure { _toast.tryEmit(unwrapFirestoreErrorMessage(it)) }
+      repository.saveBusiness(userCode, userDisplayLabel, business)
+      _toast.tryEmit("Business saved.")
+      onDone()
     }
   }
 
   fun deleteBusiness(business: BdBusiness) {
     viewModelScope.launch {
-      repository.deleteBusiness(business)
-        .onSuccess { _toast.tryEmit("Business deleted.") }
-        .onFailure { _toast.tryEmit(unwrapFirestoreErrorMessage(it)) }
+      repository.deleteBusiness(userCode, userDisplayLabel, business)
+      _toast.tryEmit("Business deleted.")
     }
   }
 
   fun saveOffer(offer: BdOffer, onDone: () -> Unit = {}) {
     viewModelScope.launch {
-      repository.saveOffer(offer)
-        .onSuccess {
-          _toast.tryEmit("Offer saved.")
-          onDone()
-        }
-        .onFailure { _toast.tryEmit(unwrapFirestoreErrorMessage(it)) }
+      repository.saveOffer(userCode, userDisplayLabel, offer)
+      _toast.tryEmit("Offer saved.")
+      onDone()
     }
   }
 
   fun updateOfferStatus(offer: BdOffer, status: String, verification: String) {
     viewModelScope.launch {
-      repository.updateOfferStatus(offer, status, verification)
-        .onSuccess { _toast.tryEmit("Offer updated to $status ($verification).") }
-        .onFailure { _toast.tryEmit(unwrapFirestoreErrorMessage(it)) }
+      repository.updateOfferStatus(userCode, userDisplayLabel, offer, status, verification)
+      _toast.tryEmit("Offer updated to $status ($verification).")
     }
   }
 
   fun deleteOffer(offer: BdOffer) {
     viewModelScope.launch {
-      repository.deleteOffer(offer)
-        .onSuccess { _toast.tryEmit("Offer deleted.") }
-        .onFailure { _toast.tryEmit(unwrapFirestoreErrorMessage(it)) }
+      repository.deleteOffer(userCode, userDisplayLabel, offer)
+      _toast.tryEmit("Offer deleted.")
     }
   }
 
   fun reviewReport(report: BdUserReport, status: String, note: String) {
     viewModelScope.launch {
-      repository.reviewReport(report, status, note)
-        .onSuccess { _toast.tryEmit("Report marked $status.") }
-        .onFailure { _toast.tryEmit(unwrapFirestoreErrorMessage(it)) }
+      repository.reviewReport(userCode, userDisplayLabel, report, status, note)
+      _toast.tryEmit("Report marked $status.")
     }
   }
 
   fun saveDataSource(source: BdDataSource, onDone: () -> Unit = {}) {
     viewModelScope.launch {
-      repository.saveDataSource(source)
-        .onSuccess {
-          _toast.tryEmit("Data source saved.")
-          onDone()
-        }
-        .onFailure { _toast.tryEmit(unwrapFirestoreErrorMessage(it)) }
+      repository.saveDataSource(userCode, userDisplayLabel, source)
+      _toast.tryEmit("Data source saved.")
+      onDone()
     }
   }
 
   fun deleteDataSource(source: BdDataSource) {
     viewModelScope.launch {
-      repository.deleteDataSource(source)
-        .onSuccess { _toast.tryEmit("Data source deleted.") }
-        .onFailure { _toast.tryEmit(unwrapFirestoreErrorMessage(it)) }
+      repository.deleteDataSource(userCode, userDisplayLabel, source)
+      _toast.tryEmit("Data source deleted.")
     }
   }
 
   fun syncSourceNow(source: BdDataSource) {
-    val existingHashes = offers.value.map { it.duplicateHash.ifBlank { it.computeDuplicateHash() } }.toSet()
     viewModelScope.launch {
       _toast.tryEmit("Syncing ${source.name}...")
-      repository.syncPublicJsonSource(source, existingHashes)
+      repository.syncPublicJsonSource(userCode, userDisplayLabel, source)
         .onSuccess { count -> _toast.tryEmit("Sync complete: $count new offer(s) added as Unverified.") }
         .onFailure { _toast.tryEmit("Sync failed: ${it.message}") }
     }
-  }
-
-  fun signOutMessage(context: Context) {
-    // Handled by EntryScreen
   }
 
   private data class QuadFilter(

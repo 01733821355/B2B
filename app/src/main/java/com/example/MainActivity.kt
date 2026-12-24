@@ -793,6 +793,9 @@ fun EblMainApp(viewModel: AppViewModel) {
 
           is Screen.BdBusinessAndOffers -> {
             com.example.bdbusiness.ui.BdBusinessEntryScreen(
+              rmCode = user.rmCode,
+              displayName = user.name,
+              isModuleAdmin = user.role == "ADMIN" || user.role == "MENTOR",
               onBackToHome = {
                 if (!viewModel.navigateBack()) {
                   when (user.role) {

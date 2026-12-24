@@ -1,41 +1,31 @@
 package com.example.bdbusiness.data
 
 import android.content.Context
-import com.example.R
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /**
- * Isolated Firestore repository for BD Business & Offers.
- * Strictly binds to the provisioned named database ID from firebase_applet_config.xml.
+ * Fully local, isolated repository for BD Business & Offers.
+ * Uses an atomic JSON file inside app filesDir so it works with zero Google Sign-In,
+ * works completely offline, and never touches the host RM Suite Room v14 database.
  */
 class BdRepository(private val context: Context) {
 
-  private val databaseId: String by lazy {
-    context.getString(R.string.firestore_database_id)
-  }
-
-  private val db: FirebaseFirestore by lazy {
-    FirebaseFirestore.getInstance(databaseId)
-  }
+  private val storeFile: File by lazy { File(context.filesDir, "bd_business_offers_store.json") }
+  private val lock = Any()
 
   private val httpClient: OkHttpClient by lazy {
     OkHttpClient.Builder()
@@ -44,399 +34,520 @@ class BdRepository(private val context: Context) {
       .build()
   }
 
-  private val est = DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+  private val _businesses = MutableStateFlow<List<BdBusiness>>(emptyList())
+  val businesses: StateFlow<List<BdBusiness>> = _businesses.asStateFlow()
 
-  fun currentUid(): String? = Firebase.auth.currentUser?.uid
-  fun currentEmail(): String? = Firebase.auth.currentUser?.email
+  private val _offers = MutableStateFlow<List<BdOffer>>(emptyList())
+  val offers: StateFlow<List<BdOffer>> = _offers.asStateFlow()
 
-  // ===== Admin Check =====
-  suspend fun checkIsAdmin(uid: String, email: String?, emailVerified: Boolean): Boolean {
-    if (emailVerified && email.equals(BdConstants.BOOTSTRAP_ADMIN_EMAIL, ignoreCase = true)) {
-      return true
-    }
-    return try {
-      val doc = db.collection("admins").document(uid).get().await()
-      doc.exists()
-    } catch (_: Exception) {
-      false
+  private val _savedBusinesses = MutableStateFlow<List<BdSavedBusiness>>(emptyList())
+  val savedBusinesses: StateFlow<List<BdSavedBusiness>> = _savedBusinesses.asStateFlow()
+
+  private val _savedOffers = MutableStateFlow<List<BdSavedOffer>>(emptyList())
+  val savedOffers: StateFlow<List<BdSavedOffer>> = _savedOffers.asStateFlow()
+
+  private val _searchHistory = MutableStateFlow<List<BdSearchHistory>>(emptyList())
+  val searchHistory: StateFlow<List<BdSearchHistory>> = _searchHistory.asStateFlow()
+
+  private val _notifications = MutableStateFlow<List<BdNotification>>(emptyList())
+  val notifications: StateFlow<List<BdNotification>> = _notifications.asStateFlow()
+
+  private val _userReports = MutableStateFlow<List<BdUserReport>>(emptyList())
+  val userReports: StateFlow<List<BdUserReport>> = _userReports.asStateFlow()
+
+  private val _sources = MutableStateFlow<List<BdDataSource>>(emptyList())
+  val sources: StateFlow<List<BdDataSource>> = _sources.asStateFlow()
+
+  private val _adminLogs = MutableStateFlow<List<BdAdminLog>>(emptyList())
+  val adminLogs: StateFlow<List<BdAdminLog>> = _adminLogs.asStateFlow()
+
+  init {
+    loadFromDisk()
+  }
+
+  private fun newId(): String = UUID.randomUUID().toString().replace("-", "").take(20)
+
+  private fun loadFromDisk() {
+    synchronized(lock) {
+      if (!storeFile.exists()) return
+      try {
+        val root = JSONObject(storeFile.readText(Charsets.UTF_8))
+        _businesses.value = root.optJSONArray("businesses").toList { o ->
+          BdBusiness(
+            id = o.optString("id"),
+            companyName = o.optString("companyName"),
+            fullAddress = o.optString("fullAddress"),
+            division = o.optString("division"),
+            district = o.optString("district"),
+            upazila = o.optString("upazila"),
+            area = o.optString("area"),
+            postcode = o.optString("postcode"),
+            businessCategory = o.optString("businessCategory", "Other"),
+            industry = o.optString("industry"),
+            businessType = o.optString("businessType"),
+            dealerDistributorStatus = o.optString("dealerDistributorStatus"),
+            entityStatus = o.optString("entityStatus"),
+            contactPerson = o.optString("contactPerson"),
+            phoneNumber = o.optString("phoneNumber"),
+            emailAddress = o.optString("emailAddress"),
+            website = o.optString("website"),
+            facebookPage = o.optString("facebookPage"),
+            linkedinPage = o.optString("linkedinPage"),
+            googleMapsUrl = o.optString("googleMapsUrl"),
+            latitude = o.optDouble("latitude", 23.8103),
+            longitude = o.optDouble("longitude", 90.4125),
+            sourceLink = o.optString("sourceLink"),
+            lastVerifiedDate = o.optString("lastVerifiedDate"),
+            verificationStatus = o.optString("verificationStatus", "UNVERIFIED"),
+            createdBy = o.optString("createdBy"),
+            createdAtMs = o.optLong("createdAtMs"),
+            updatedAtMs = o.optLong("updatedAtMs")
+          )
+        }
+        _offers.value = root.optJSONArray("offers").toList { o ->
+          BdOffer(
+            id = o.optString("id"),
+            title = o.optString("title"),
+            description = o.optString("description"),
+            merchantName = o.optString("merchantName"),
+            bankName = o.optString("bankName"),
+            cardType = o.optString("cardType"),
+            offerType = o.optString("offerType", "Other"),
+            category = o.optString("category", "Other"),
+            discountText = o.optString("discountText"),
+            cashbackPercent = o.optDouble("cashbackPercent", 0.0),
+            promoCode = o.optString("promoCode"),
+            division = o.optString("division"),
+            district = o.optString("district"),
+            area = o.optString("area"),
+            validFrom = o.optString("validFrom"),
+            validUntil = o.optString("validUntil"),
+            terms = o.optString("terms"),
+            sourceName = o.optString("sourceName"),
+            sourceLink = o.optString("sourceLink"),
+            verificationStatus = o.optString("verificationStatus", "UNVERIFIED"),
+            offerStatus = o.optString("offerStatus", "ACTIVE"),
+            duplicateHash = o.optString("duplicateHash"),
+            lastVerifiedDate = o.optString("lastVerifiedDate"),
+            createdBy = o.optString("createdBy"),
+            createdAtMs = o.optLong("createdAtMs"),
+            updatedAtMs = o.optLong("updatedAtMs")
+          )
+        }
+        _savedBusinesses.value = root.optJSONArray("savedBusinesses").toList { o ->
+          BdSavedBusiness(
+            id = o.optString("id"),
+            userId = o.optString("userId"),
+            businessId = o.optString("businessId"),
+            companyName = o.optString("companyName"),
+            district = o.optString("district"),
+            businessCategory = o.optString("businessCategory"),
+            savedAtMs = o.optLong("savedAtMs")
+          )
+        }
+        _savedOffers.value = root.optJSONArray("savedOffers").toList { o ->
+          BdSavedOffer(
+            id = o.optString("id"),
+            userId = o.optString("userId"),
+            offerId = o.optString("offerId"),
+            title = o.optString("title"),
+            merchantName = o.optString("merchantName"),
+            validUntil = o.optString("validUntil"),
+            savedAtMs = o.optLong("savedAtMs")
+          )
+        }
+        _searchHistory.value = root.optJSONArray("searchHistory").toList { o ->
+          BdSearchHistory(
+            id = o.optString("id"),
+            userId = o.optString("userId"),
+            queryText = o.optString("queryText"),
+            moduleType = o.optString("moduleType", "BUSINESS"),
+            district = o.optString("district"),
+            category = o.optString("category"),
+            createdAtMs = o.optLong("createdAtMs")
+          )
+        }
+        _notifications.value = root.optJSONArray("notifications").toList { o ->
+          BdNotification(
+            id = o.optString("id"),
+            userId = o.optString("userId"),
+            title = o.optString("title"),
+            body = o.optString("body"),
+            notifType = o.optString("notifType", "SYSTEM"),
+            targetId = o.optString("targetId"),
+            readState = o.optString("readState", "UNREAD"),
+            createdAtMs = o.optLong("createdAtMs")
+          )
+        }
+        _userReports.value = root.optJSONArray("userReports").toList { o ->
+          BdUserReport(
+            id = o.optString("id"),
+            userId = o.optString("userId"),
+            userEmail = o.optString("userEmail"),
+            targetType = o.optString("targetType", "OFFER"),
+            targetId = o.optString("targetId"),
+            targetTitle = o.optString("targetTitle"),
+            reason = o.optString("reason", "INCORRECT_INFO"),
+            details = o.optString("details"),
+            status = o.optString("status", "OPEN"),
+            adminNote = o.optString("adminNote"),
+            createdAtMs = o.optLong("createdAtMs"),
+            updatedAtMs = o.optLong("updatedAtMs")
+          )
+        }
+        _sources.value = root.optJSONArray("sources").toList { o ->
+          BdDataSource(
+            id = o.optString("id"),
+            name = o.optString("name"),
+            sourceType = o.optString("sourceType", "PUBLIC_JSON"),
+            category = o.optString("category"),
+            url = o.optString("url"),
+            enabledState = o.optString("enabledState", "ENABLED"),
+            lastRunAt = o.optString("lastRunAt"),
+            lastStatus = o.optString("lastStatus", "NEVER"),
+            lastError = o.optString("lastError"),
+            itemsCollected = o.optInt("itemsCollected"),
+            createdAtMs = o.optLong("createdAtMs"),
+            updatedAtMs = o.optLong("updatedAtMs")
+          )
+        }
+        _adminLogs.value = root.optJSONArray("adminLogs").toList { o ->
+          BdAdminLog(
+            id = o.optString("id"),
+            adminUid = o.optString("adminUid"),
+            adminEmail = o.optString("adminEmail"),
+            action = o.optString("action"),
+            targetType = o.optString("targetType"),
+            targetId = o.optString("targetId"),
+            summary = o.optString("summary"),
+            createdAtMs = o.optLong("createdAtMs")
+          )
+        }
+      } catch (_: Exception) {
+        // Ignore corrupted store file safely
+      }
     }
   }
 
-  // ===== Real-time Streams =====
-  fun observeBusinesses(): Flow<List<BdBusiness>> =
-    db.collection("businesses")
-      .orderBy("updatedAt", Query.Direction.DESCENDING)
-      .snapshots()
-      .map { snap -> snap.documents.mapNotNull { it.toObject(BdBusiness::class.java, est) } }
+  private fun persistToDisk() {
+    synchronized(lock) {
+      val root = JSONObject()
+      root.put("businesses", _businesses.value.toJsonArray { b ->
+        JSONObject().apply {
+          put("id", b.id); put("companyName", b.companyName); put("fullAddress", b.fullAddress)
+          put("division", b.division); put("district", b.district); put("upazila", b.upazila)
+          put("area", b.area); put("postcode", b.postcode); put("businessCategory", b.businessCategory)
+          put("industry", b.industry); put("businessType", b.businessType)
+          put("dealerDistributorStatus", b.dealerDistributorStatus); put("entityStatus", b.entityStatus)
+          put("contactPerson", b.contactPerson); put("phoneNumber", b.phoneNumber)
+          put("emailAddress", b.emailAddress); put("website", b.website)
+          put("facebookPage", b.facebookPage); put("linkedinPage", b.linkedinPage)
+          put("googleMapsUrl", b.googleMapsUrl); put("latitude", b.latitude); put("longitude", b.longitude)
+          put("sourceLink", b.sourceLink); put("lastVerifiedDate", b.lastVerifiedDate)
+          put("verificationStatus", b.verificationStatus); put("createdBy", b.createdBy)
+          put("createdAtMs", b.createdAtMs); put("updatedAtMs", b.updatedAtMs)
+        }
+      })
+      root.put("offers", _offers.value.toJsonArray { o ->
+        JSONObject().apply {
+          put("id", o.id); put("title", o.title); put("description", o.description)
+          put("merchantName", o.merchantName); put("bankName", o.bankName); put("cardType", o.cardType)
+          put("offerType", o.offerType); put("category", o.category); put("discountText", o.discountText)
+          put("cashbackPercent", o.cashbackPercent); put("promoCode", o.promoCode)
+          put("division", o.division); put("district", o.district); put("area", o.area)
+          put("validFrom", o.validFrom); put("validUntil", o.validUntil); put("terms", o.terms)
+          put("sourceName", o.sourceName); put("sourceLink", o.sourceLink)
+          put("verificationStatus", o.verificationStatus); put("offerStatus", o.offerStatus)
+          put("duplicateHash", o.duplicateHash); put("lastVerifiedDate", o.lastVerifiedDate)
+          put("createdBy", o.createdBy); put("createdAtMs", o.createdAtMs); put("updatedAtMs", o.updatedAtMs)
+        }
+      })
+      root.put("savedBusinesses", _savedBusinesses.value.toJsonArray { s ->
+        JSONObject().apply {
+          put("id", s.id); put("userId", s.userId); put("businessId", s.businessId)
+          put("companyName", s.companyName); put("district", s.district)
+          put("businessCategory", s.businessCategory); put("savedAtMs", s.savedAtMs)
+        }
+      })
+      root.put("savedOffers", _savedOffers.value.toJsonArray { s ->
+        JSONObject().apply {
+          put("id", s.id); put("userId", s.userId); put("offerId", s.offerId)
+          put("title", s.title); put("merchantName", s.merchantName)
+          put("validUntil", s.validUntil); put("savedAtMs", s.savedAtMs)
+        }
+      })
+      root.put("searchHistory", _searchHistory.value.toJsonArray { h ->
+        JSONObject().apply {
+          put("id", h.id); put("userId", h.userId); put("queryText", h.queryText)
+          put("moduleType", h.moduleType); put("district", h.district)
+          put("category", h.category); put("createdAtMs", h.createdAtMs)
+        }
+      })
+      root.put("notifications", _notifications.value.toJsonArray { n ->
+        JSONObject().apply {
+          put("id", n.id); put("userId", n.userId); put("title", n.title)
+          put("body", n.body); put("notifType", n.notifType); put("targetId", n.targetId)
+          put("readState", n.readState); put("createdAtMs", n.createdAtMs)
+        }
+      })
+      root.put("userReports", _userReports.value.toJsonArray { r ->
+        JSONObject().apply {
+          put("id", r.id); put("userId", r.userId); put("userEmail", r.userEmail)
+          put("targetType", r.targetType); put("targetId", r.targetId); put("targetTitle", r.targetTitle)
+          put("reason", r.reason); put("details", r.details); put("status", r.status)
+          put("adminNote", r.adminNote); put("createdAtMs", r.createdAtMs); put("updatedAtMs", r.updatedAtMs)
+        }
+      })
+      root.put("sources", _sources.value.toJsonArray { s ->
+        JSONObject().apply {
+          put("id", s.id); put("name", s.name); put("sourceType", s.sourceType)
+          put("category", s.category); put("url", s.url); put("enabledState", s.enabledState)
+          put("lastRunAt", s.lastRunAt); put("lastStatus", s.lastStatus)
+          put("lastError", s.lastError); put("itemsCollected", s.itemsCollected)
+          put("createdAtMs", s.createdAtMs); put("updatedAtMs", s.updatedAtMs)
+        }
+      })
+      root.put("adminLogs", _adminLogs.value.toJsonArray { l ->
+        JSONObject().apply {
+          put("id", l.id); put("adminUid", l.adminUid); put("adminEmail", l.adminEmail)
+          put("action", l.action); put("targetType", l.targetType); put("targetId", l.targetId)
+          put("summary", l.summary); put("createdAtMs", l.createdAtMs)
+        }
+      })
 
-  fun observeOffers(): Flow<List<BdOffer>> =
-    db.collection("offers")
-      .orderBy("updatedAt", Query.Direction.DESCENDING)
-      .snapshots()
-      .map { snap -> snap.documents.mapNotNull { it.toObject(BdOffer::class.java, est) } }
-
-  fun observeSavedBusinesses(uid: String): Flow<List<BdSavedBusiness>> =
-    db.collection("savedBusinesses")
-      .whereEqualTo("userId", uid)
-      .orderBy("savedAt", Query.Direction.DESCENDING)
-      .snapshots()
-      .map { snap -> snap.documents.mapNotNull { it.toObject(BdSavedBusiness::class.java, est) } }
-
-  fun observeSavedOffers(uid: String): Flow<List<BdSavedOffer>> =
-    db.collection("savedOffers")
-      .whereEqualTo("userId", uid)
-      .orderBy("savedAt", Query.Direction.DESCENDING)
-      .snapshots()
-      .map { snap -> snap.documents.mapNotNull { it.toObject(BdSavedOffer::class.java, est) } }
-
-  fun observeSearchHistory(uid: String): Flow<List<BdSearchHistory>> =
-    db.collection("searchHistory")
-      .whereEqualTo("userId", uid)
-      .orderBy("createdAt", Query.Direction.DESCENDING)
-      .limit(50)
-      .snapshots()
-      .map { snap -> snap.documents.mapNotNull { it.toObject(BdSearchHistory::class.java, est) } }
-
-  fun observeNotifications(uid: String): Flow<List<BdNotification>> =
-    db.collection("notifications")
-      .whereEqualTo("userId", uid)
-      .orderBy("createdAt", Query.Direction.DESCENDING)
-      .limit(60)
-      .snapshots()
-      .map { snap -> snap.documents.mapNotNull { it.toObject(BdNotification::class.java, est) } }
-
-  fun observeUserReports(uid: String, isAdmin: Boolean): Flow<List<BdUserReport>> {
-    val query = if (isAdmin) {
-      db.collection("userReports").orderBy("createdAt", Query.Direction.DESCENDING).limit(100)
-    } else {
-      db.collection("userReports")
-        .whereEqualTo("userId", uid)
-        .orderBy("createdAt", Query.Direction.DESCENDING)
-        .limit(50)
-    }
-    return query.snapshots().map { snap ->
-      snap.documents.mapNotNull { it.toObject(BdUserReport::class.java, est) }
+      val tmp = File(storeFile.parentFile, "${storeFile.name}.tmp")
+      tmp.writeText(root.toString(), Charsets.UTF_8)
+      tmp.renameTo(storeFile)
     }
   }
 
-  fun observeSources(): Flow<List<BdDataSource>> =
-    db.collection("sources")
-      .orderBy("updatedAt", Query.Direction.DESCENDING)
-      .snapshots()
-      .map { snap -> snap.documents.mapNotNull { it.toObject(BdDataSource::class.java, est) } }
+  private fun appendLog(uid: String, label: String, action: String, targetType: String, targetId: String, summary: String) {
+    val log = BdAdminLog(
+      id = newId(),
+      adminUid = uid,
+      adminEmail = label,
+      action = action,
+      targetType = targetType,
+      targetId = targetId,
+      summary = summary.take(500),
+      createdAtMs = System.currentTimeMillis()
+    )
+    _adminLogs.value = (listOf(log) + _adminLogs.value).take(200)
+  }
 
-  fun observeAdminLogs(): Flow<List<BdAdminLog>> =
-    db.collection("adminLogs")
-      .orderBy("createdAt", Query.Direction.DESCENDING)
-      .limit(100)
-      .snapshots()
-      .map { snap -> snap.documents.mapNotNull { it.toObject(BdAdminLog::class.java, est) } }
-
-  // ===== Saved Items Mutations =====
-  suspend fun toggleSaveBusiness(business: BdBusiness, currentlySaved: Boolean): Result<Unit> {
-    val uid = currentUid() ?: return Result.failure(IllegalStateException("Sign in required."))
+  suspend fun toggleSaveBusiness(uid: String, business: BdBusiness): Boolean = withContext(Dispatchers.IO) {
     val docId = "${uid}_${business.id}"
-    return try {
-      val ref = db.collection("savedBusinesses").document(docId)
-      if (currentlySaved) {
-        ref.delete().await()
-      } else {
-        ref.set(
-          mapOf(
-            "userId" to uid,
-            "businessId" to business.id,
-            "companyName" to business.companyName.take(200),
-            "district" to business.district.take(80),
-            "businessCategory" to business.businessCategory.take(60),
-            "savedAt" to FieldValue.serverTimestamp()
-          )
-        ).await()
-      }
-      Result.success(Unit)
-    } catch (e: Exception) {
-      handleBdFirestoreError(e, if (currentlySaved) BdOperationType.DELETE else BdOperationType.CREATE, "savedBusinesses/$docId")
-      Result.failure(e)
+    val existing = _savedBusinesses.value.any { it.id == docId }
+    _savedBusinesses.value = if (existing) {
+      _savedBusinesses.value.filterNot { it.id == docId }
+    } else {
+      listOf(
+        BdSavedBusiness(
+          id = docId,
+          userId = uid,
+          businessId = business.id,
+          companyName = business.companyName,
+          district = business.district,
+          businessCategory = business.businessCategory,
+          savedAtMs = System.currentTimeMillis()
+        )
+      ) + _savedBusinesses.value
     }
+    persistToDisk()
+    !existing
   }
 
-  suspend fun toggleSaveOffer(offer: BdOffer, currentlySaved: Boolean): Result<Unit> {
-    val uid = currentUid() ?: return Result.failure(IllegalStateException("Sign in required."))
+  suspend fun toggleSaveOffer(uid: String, offer: BdOffer): Boolean = withContext(Dispatchers.IO) {
     val docId = "${uid}_${offer.id}"
-    return try {
-      val ref = db.collection("savedOffers").document(docId)
-      if (currentlySaved) {
-        ref.delete().await()
-      } else {
-        ref.set(
-          mapOf(
-            "userId" to uid,
-            "offerId" to offer.id,
-            "title" to offer.title.take(220),
-            "merchantName" to offer.merchantName.take(150),
-            "validUntil" to offer.validUntil.take(30),
-            "savedAt" to FieldValue.serverTimestamp()
-          )
-        ).await()
-      }
-      Result.success(Unit)
-    } catch (e: Exception) {
-      handleBdFirestoreError(e, if (currentlySaved) BdOperationType.DELETE else BdOperationType.CREATE, "savedOffers/$docId")
-      Result.failure(e)
-    }
-  }
-
-  // ===== Search History =====
-  suspend fun recordSearch(queryText: String, moduleType: String, district: String = "", category: String = ""): Result<Unit> {
-    val uid = currentUid() ?: return Result.success(Unit)
-    val clean = queryText.trim().take(200)
-    if (clean.length < 2) return Result.success(Unit)
-    return try {
-      val ref = db.collection("searchHistory").document()
-      ref.set(
-        mapOf(
-          "userId" to uid,
-          "queryText" to clean,
-          "moduleType" to if (moduleType == "OFFER") "OFFER" else "BUSINESS",
-          "district" to district.take(80),
-          "category" to category.take(80),
-          "createdAt" to FieldValue.serverTimestamp()
+    val existing = _savedOffers.value.any { it.id == docId }
+    _savedOffers.value = if (existing) {
+      _savedOffers.value.filterNot { it.id == docId }
+    } else {
+      listOf(
+        BdSavedOffer(
+          id = docId,
+          userId = uid,
+          offerId = offer.id,
+          title = offer.title,
+          merchantName = offer.merchantName,
+          validUntil = offer.validUntil,
+          savedAtMs = System.currentTimeMillis()
         )
-      ).await()
-      Result.success(Unit)
-    } catch (e: Exception) {
-      handleBdFirestoreError(e, BdOperationType.CREATE, "searchHistory")
-      Result.failure(e)
+      ) + _savedOffers.value
     }
+    persistToDisk()
+    !existing
   }
 
-  suspend fun deleteSearchHistoryItem(id: String): Result<Unit> = try {
-    db.collection("searchHistory").document(id).delete().await()
-    Result.success(Unit)
-  } catch (e: Exception) {
-    handleBdFirestoreError(e, BdOperationType.DELETE, "searchHistory/$id")
-    Result.failure(e)
-  }
-
-  // ===== Notifications =====
-  suspend fun markNotificationRead(id: String): Result<Unit> = try {
-    db.collection("notifications").document(id).update("readState", "READ").await()
-    Result.success(Unit)
-  } catch (e: Exception) {
-    handleBdFirestoreError(e, BdOperationType.UPDATE, "notifications/$id")
-    Result.failure(e)
-  }
-
-  suspend fun deleteNotification(id: String): Result<Unit> = try {
-    db.collection("notifications").document(id).delete().await()
-    Result.success(Unit)
-  } catch (e: Exception) {
-    handleBdFirestoreError(e, BdOperationType.DELETE, "notifications/$id")
-    Result.failure(e)
-  }
-
-  suspend fun createUserNotification(title: String, body: String, notifType: String, targetId: String = ""): Result<Unit> {
-    val uid = currentUid() ?: return Result.failure(IllegalStateException("Sign in required."))
-    return try {
-      db.collection("notifications").document().set(
-        mapOf(
-          "userId" to uid,
-          "title" to title.take(160),
-          "body" to body.take(600),
-          "notifType" to notifType,
-          "targetId" to targetId.take(128),
-          "readState" to "UNREAD",
-          "createdAt" to FieldValue.serverTimestamp()
-        )
-      ).await()
-      Result.success(Unit)
-    } catch (e: Exception) {
-      handleBdFirestoreError(e, BdOperationType.CREATE, "notifications")
-      Result.failure(e)
+  suspend fun recordSearch(uid: String, queryText: String, moduleType: String, district: String, category: String) =
+    withContext(Dispatchers.IO) {
+      val clean = queryText.trim().take(200)
+      if (clean.length < 2) return@withContext
+      val item = BdSearchHistory(
+        id = newId(),
+        userId = uid,
+        queryText = clean,
+        moduleType = if (moduleType == "OFFER") "OFFER" else "BUSINESS",
+        district = district.take(80),
+        category = category.take(80),
+        createdAtMs = System.currentTimeMillis()
+      )
+      _searchHistory.value = (listOf(item) + _searchHistory.value).take(50)
+      persistToDisk()
     }
+
+  suspend fun deleteSearchHistory(id: String) = withContext(Dispatchers.IO) {
+    _searchHistory.value = _searchHistory.value.filterNot { it.id == id }
+    persistToDisk()
   }
 
-  // ===== User Reports =====
+  suspend fun markNotificationRead(id: String) = withContext(Dispatchers.IO) {
+    _notifications.value = _notifications.value.map { if (it.id == id) it.copy(readState = "READ") else it }
+    persistToDisk()
+  }
+
+  suspend fun deleteNotification(id: String) = withContext(Dispatchers.IO) {
+    _notifications.value = _notifications.value.filterNot { it.id == id }
+    persistToDisk()
+  }
+
   suspend fun submitUserReport(
+    uid: String,
+    reporterLabel: String,
     targetType: String,
     targetId: String,
     targetTitle: String,
     reason: String,
     details: String
-  ): Result<Unit> {
-    val uid = currentUid() ?: return Result.failure(IllegalStateException("Sign in required."))
-    val email = currentEmail().orEmpty()
-    return try {
-      val ref = db.collection("userReports").document()
-      ref.set(
-        mapOf(
-          "userId" to uid,
-          "userEmail" to email.take(150),
-          "targetType" to if (targetType == "BUSINESS") "BUSINESS" else "OFFER",
-          "targetId" to targetId.take(128),
-          "targetTitle" to targetTitle.take(220),
-          "reason" to if (reason in BdConstants.REPORT_REASONS) reason else "OTHER",
-          "details" to details.trim().take(1000),
-          "status" to "OPEN",
-          "adminNote" to "",
-          "createdAt" to FieldValue.serverTimestamp(),
-          "updatedAt" to FieldValue.serverTimestamp()
-        )
-      ).await()
-      Result.success(Unit)
-    } catch (e: Exception) {
-      handleBdFirestoreError(e, BdOperationType.CREATE, "userReports")
-      Result.failure(e)
-    }
-  }
-
-  suspend fun deleteOwnOpenReport(reportId: String): Result<Unit> = try {
-    db.collection("userReports").document(reportId).delete().await()
-    Result.success(Unit)
-  } catch (e: Exception) {
-    handleBdFirestoreError(e, BdOperationType.DELETE, "userReports/$reportId")
-    Result.failure(e)
-  }
-
-  // ===== Admin CRUD Operations =====
-  suspend fun saveBusiness(business: BdBusiness): Result<String> {
-    val uid = currentUid() ?: return Result.failure(IllegalStateException("Sign in required."))
-    return try {
-      val isNew = business.id.isBlank()
-      val ref = if (isNew) db.collection("businesses").document() else db.collection("businesses").document(business.id)
-      if (isNew) {
-        ref.set(business.toCreateMap(uid)).await()
-        appendAdminLog("CREATE_BUSINESS", "BUSINESS", ref.id, "Added business: ${business.companyName}")
-      } else {
-        ref.update(business.toUpdateMap()).await()
-        appendAdminLog("UPDATE_BUSINESS", "BUSINESS", ref.id, "Updated business: ${business.companyName}")
-      }
-      Result.success(ref.id)
-    } catch (e: Exception) {
-      handleBdFirestoreError(e, BdOperationType.WRITE, "businesses/${business.id}")
-      Result.failure(e)
-    }
-  }
-
-  suspend fun deleteBusiness(business: BdBusiness): Result<Unit> = try {
-    db.collection("businesses").document(business.id).delete().await()
-    appendAdminLog("DELETE_BUSINESS", "BUSINESS", business.id, "Deleted business: ${business.companyName}")
-    Result.success(Unit)
-  } catch (e: Exception) {
-    handleBdFirestoreError(e, BdOperationType.DELETE, "businesses/${business.id}")
-    Result.failure(e)
-  }
-
-  suspend fun saveOffer(offer: BdOffer): Result<String> {
-    val uid = currentUid() ?: return Result.failure(IllegalStateException("Sign in required."))
-    return try {
-      val isNew = offer.id.isBlank()
-      val ref = if (isNew) db.collection("offers").document() else db.collection("offers").document(offer.id)
-      if (isNew) {
-        ref.set(offer.toCreateMap(uid)).await()
-        appendAdminLog("CREATE_OFFER", "OFFER", ref.id, "Added offer: ${offer.title}")
-      } else {
-        ref.update(offer.toUpdateMap()).await()
-        appendAdminLog("UPDATE_OFFER", "OFFER", ref.id, "Updated offer: ${offer.title}")
-      }
-      Result.success(ref.id)
-    } catch (e: Exception) {
-      handleBdFirestoreError(e, BdOperationType.WRITE, "offers/${offer.id}")
-      Result.failure(e)
-    }
-  }
-
-  suspend fun updateOfferStatus(offer: BdOffer, newStatus: String, verificationStatus: String): Result<Unit> = try {
-    val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-    db.collection("offers").document(offer.id).update(
-      mapOf(
-        "offerStatus" to newStatus,
-        "verificationStatus" to verificationStatus,
-        "lastVerifiedDate" to today,
-        "updatedAt" to FieldValue.serverTimestamp()
-      )
-    ).await()
-    appendAdminLog("STATUS_OFFER", "OFFER", offer.id, "Set ${offer.title} -> $newStatus / $verificationStatus")
-    Result.success(Unit)
-  } catch (e: Exception) {
-    handleBdFirestoreError(e, BdOperationType.UPDATE, "offers/${offer.id}")
-    Result.failure(e)
-  }
-
-  suspend fun deleteOffer(offer: BdOffer): Result<Unit> = try {
-    db.collection("offers").document(offer.id).delete().await()
-    appendAdminLog("DELETE_OFFER", "OFFER", offer.id, "Deleted offer: ${offer.title}")
-    Result.success(Unit)
-  } catch (e: Exception) {
-    handleBdFirestoreError(e, BdOperationType.DELETE, "offers/${offer.id}")
-    Result.failure(e)
-  }
-
-  suspend fun reviewReport(report: BdUserReport, status: String, note: String): Result<Unit> = try {
-    db.collection("userReports").document(report.id).update(
-      mapOf(
-        "status" to status,
-        "adminNote" to note.trim().take(500),
-        "updatedAt" to FieldValue.serverTimestamp()
-      )
-    ).await()
-    appendAdminLog("REVIEW_REPORT", "REPORT", report.id, "Report ${report.targetTitle} marked $status")
-    Result.success(Unit)
-  } catch (e: Exception) {
-    handleBdFirestoreError(e, BdOperationType.UPDATE, "userReports/${report.id}")
-    Result.failure(e)
-  }
-
-  suspend fun saveDataSource(source: BdDataSource): Result<String> = try {
-    val isNew = source.id.isBlank()
-    val ref = if (isNew) db.collection("sources").document() else db.collection("sources").document(source.id)
-    val payload = mutableMapOf<String, Any>(
-      "name" to source.name.trim().take(160),
-      "sourceType" to source.sourceType,
-      "category" to source.category.trim().take(80),
-      "url" to source.url.trim().take(400),
-      "enabledState" to source.enabledState,
-      "lastRunAt" to source.lastRunAt.take(40),
-      "lastStatus" to source.lastStatus,
-      "lastError" to source.lastError.take(500),
-      "itemsCollected" to source.itemsCollected.coerceIn(0, 100000),
-      "updatedAt" to FieldValue.serverTimestamp()
+  ) = withContext(Dispatchers.IO) {
+    val now = System.currentTimeMillis()
+    val rep = BdUserReport(
+      id = newId(),
+      userId = uid,
+      userEmail = reporterLabel,
+      targetType = if (targetType == "BUSINESS") "BUSINESS" else "OFFER",
+      targetId = targetId,
+      targetTitle = targetTitle,
+      reason = reason,
+      details = details.trim().take(1000),
+      status = "OPEN",
+      adminNote = "",
+      createdAtMs = now,
+      updatedAtMs = now
     )
-    if (isNew) {
-      payload["createdAt"] = FieldValue.serverTimestamp()
-      ref.set(payload).await()
-      appendAdminLog("CREATE_SOURCE", "SOURCE", ref.id, "Added source: ${source.name}")
-    } else {
-      ref.update(payload).await()
-      appendAdminLog("UPDATE_SOURCE", "SOURCE", ref.id, "Updated source: ${source.name}")
-    }
-    Result.success(ref.id)
-  } catch (e: Exception) {
-    handleBdFirestoreError(e, BdOperationType.WRITE, "sources/${source.id}")
-    Result.failure(e)
+    _userReports.value = listOf(rep) + _userReports.value
+    persistToDisk()
   }
 
-  suspend fun deleteDataSource(source: BdDataSource): Result<Unit> = try {
-    db.collection("sources").document(source.id).delete().await()
-    appendAdminLog("DELETE_SOURCE", "SOURCE", source.id, "Removed source: ${source.name}")
-    Result.success(Unit)
-  } catch (e: Exception) {
-    handleBdFirestoreError(e, BdOperationType.DELETE, "sources/${source.id}")
-    Result.failure(e)
+  suspend fun deleteOwnOpenReport(reportId: String) = withContext(Dispatchers.IO) {
+    _userReports.value = _userReports.value.filterNot { it.id == reportId && it.status == "OPEN" }
+    persistToDisk()
+  }
+
+  suspend fun saveBusiness(uid: String, label: String, business: BdBusiness) = withContext(Dispatchers.IO) {
+    val now = System.currentTimeMillis()
+    val isNew = business.id.isBlank()
+    val saved = if (isNew) {
+      business.copy(id = newId(), createdBy = uid, createdAtMs = now, updatedAtMs = now)
+    } else {
+      business.copy(updatedAtMs = now)
+    }
+    _businesses.value = if (isNew) {
+      listOf(saved) + _businesses.value
+    } else {
+      _businesses.value.map { if (it.id == saved.id) saved else it }
+    }
+    appendLog(uid, label, if (isNew) "CREATE_BUSINESS" else "UPDATE_BUSINESS", "BUSINESS", saved.id, saved.companyName)
+    persistToDisk()
+  }
+
+  suspend fun deleteBusiness(uid: String, label: String, business: BdBusiness) = withContext(Dispatchers.IO) {
+    _businesses.value = _businesses.value.filterNot { it.id == business.id }
+    _savedBusinesses.value = _savedBusinesses.value.filterNot { it.businessId == business.id }
+    appendLog(uid, label, "DELETE_BUSINESS", "BUSINESS", business.id, "Deleted: ${business.companyName}")
+    persistToDisk()
+  }
+
+  suspend fun saveOffer(uid: String, label: String, offer: BdOffer) = withContext(Dispatchers.IO) {
+    val now = System.currentTimeMillis()
+    val isNew = offer.id.isBlank()
+    val saved = if (isNew) {
+      offer.copy(id = newId(), duplicateHash = offer.computeDuplicateHash(), createdBy = uid, createdAtMs = now, updatedAtMs = now)
+    } else {
+      offer.copy(duplicateHash = offer.computeDuplicateHash(), updatedAtMs = now)
+    }
+    _offers.value = if (isNew) {
+      listOf(saved) + _offers.value
+    } else {
+      _offers.value.map { if (it.id == saved.id) saved else it }
+    }
+    appendLog(uid, label, if (isNew) "CREATE_OFFER" else "UPDATE_OFFER", "OFFER", saved.id, saved.title)
+    persistToDisk()
+  }
+
+  suspend fun updateOfferStatus(uid: String, label: String, offer: BdOffer, status: String, verification: String) =
+    withContext(Dispatchers.IO) {
+      val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+      _offers.value = _offers.value.map {
+        if (it.id == offer.id) {
+          it.copy(offerStatus = status, verificationStatus = verification, lastVerifiedDate = today, updatedAtMs = System.currentTimeMillis())
+        } else it
+      }
+      appendLog(uid, label, "STATUS_OFFER", "OFFER", offer.id, "${offer.title} -> $status / $verification")
+      persistToDisk()
+    }
+
+  suspend fun deleteOffer(uid: String, label: String, offer: BdOffer) = withContext(Dispatchers.IO) {
+    _offers.value = _offers.value.filterNot { it.id == offer.id }
+    _savedOffers.value = _savedOffers.value.filterNot { it.offerId == offer.id }
+    appendLog(uid, label, "DELETE_OFFER", "OFFER", offer.id, "Deleted: ${offer.title}")
+    persistToDisk()
+  }
+
+  suspend fun reviewReport(uid: String, label: String, report: BdUserReport, status: String, note: String) =
+    withContext(Dispatchers.IO) {
+      _userReports.value = _userReports.value.map {
+        if (it.id == report.id) {
+          it.copy(status = status, adminNote = note.trim().take(500), updatedAtMs = System.currentTimeMillis())
+        } else it
+      }
+      appendLog(uid, label, "REVIEW_REPORT", "REPORT", report.id, "${report.targetTitle} marked $status")
+      persistToDisk()
+    }
+
+  suspend fun saveDataSource(uid: String, label: String, source: BdDataSource) = withContext(Dispatchers.IO) {
+    val now = System.currentTimeMillis()
+    val isNew = source.id.isBlank()
+    val saved = if (isNew) {
+      source.copy(id = newId(), createdAtMs = now, updatedAtMs = now)
+    } else {
+      source.copy(updatedAtMs = now)
+    }
+    _sources.value = if (isNew) {
+      listOf(saved) + _sources.value
+    } else {
+      _sources.value.map { if (it.id == saved.id) saved else it }
+    }
+    appendLog(uid, label, if (isNew) "CREATE_SOURCE" else "UPDATE_SOURCE", "SOURCE", saved.id, saved.name)
+    persistToDisk()
+  }
+
+  suspend fun deleteDataSource(uid: String, label: String, source: BdDataSource) = withContext(Dispatchers.IO) {
+    _sources.value = _sources.value.filterNot { it.id == source.id }
+    appendLog(uid, label, "DELETE_SOURCE", "SOURCE", source.id, "Removed: ${source.name}")
+    persistToDisk()
   }
 
   /**
-   * Admin-triggered ingestion from an authorized public JSON/API feed.
-   * Respects HTTPS requirement, rate limits, duplicate hashes, and labels imported items UNVERIFIED
-   * until manually verified by an admin.
+   * Fetches an authorized HTTPS public JSON feed and imports new unique offers as UNVERIFIED.
    */
-  suspend fun syncPublicJsonSource(source: BdDataSource, existingHashes: Set<String>): Result<Int> =
+  suspend fun syncPublicJsonSource(uid: String, label: String, source: BdDataSource): Result<Int> =
     withContext(Dispatchers.IO) {
       val nowIso = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
       if (!source.url.startsWith("https://")) {
-        updateSourceRunStatus(source.id, nowIso, "FAILED", "Only HTTPS authorized sources are allowed.", 0)
+        updateSourceStatus(source.id, nowIso, "FAILED", "Only HTTPS authorized sources are allowed.", 0)
         return@withContext Result.failure(IllegalArgumentException("Only HTTPS URLs are permitted."))
       }
-      val uid = currentUid() ?: return@withContext Result.failure(IllegalStateException("Sign in required."))
       try {
         val req = Request.Builder()
           .url(source.url)
@@ -446,14 +557,17 @@ class BdRepository(private val context: Context) {
           if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
           resp.body?.string().orEmpty()
         }
-        val itemsArray = parseOffersJsonArray(bodyStr)
-        var added = 0
-        for (i in 0 until minOf(itemsArray.length(), 25)) {
-          val obj = itemsArray.optJSONObject(i) ?: continue
+        val arr = parseOffersJsonArray(bodyStr)
+        val existingHashes = _offers.value.map { it.duplicateHash.ifBlank { it.computeDuplicateHash() } }.toMutableSet()
+        val newOffers = mutableListOf<BdOffer>()
+        val nowMs = System.currentTimeMillis()
+        for (i in 0 until minOf(arr.length(), 50)) {
+          val obj = arr.optJSONObject(i) ?: continue
           val title = obj.optString("title").trim()
           val merchant = obj.optString("merchantName", obj.optString("merchant")).trim()
           if (title.isBlank() || merchant.isBlank()) continue
-          val offer = BdOffer(
+          val off = BdOffer(
+            id = newId(),
             title = title,
             description = obj.optString("description"),
             merchantName = merchant,
@@ -474,18 +588,25 @@ class BdRepository(private val context: Context) {
             sourceLink = obj.optString("sourceLink", source.url),
             verificationStatus = "UNVERIFIED",
             offerStatus = "ACTIVE",
-            lastVerifiedDate = ""
+            lastVerifiedDate = "",
+            createdBy = uid,
+            createdAtMs = nowMs,
+            updatedAtMs = nowMs
           )
-          val hash = offer.computeDuplicateHash()
-          if (hash in existingHashes) continue
-          db.collection("offers").document().set(offer.copy(duplicateHash = hash).toCreateMap(uid)).await()
-          added++
+          val hash = off.computeDuplicateHash()
+          if (!existingHashes.add(hash)) continue
+          newOffers.add(off.copy(duplicateHash = hash))
         }
-        updateSourceRunStatus(source.id, nowIso, "OK", "", added)
-        appendAdminLog("SYNC_SOURCE", "SOURCE", source.id, "Synced $added new item(s) from ${source.name}")
-        Result.success(added)
+        if (newOffers.isNotEmpty()) {
+          _offers.value = newOffers + _offers.value
+        }
+        updateSourceStatus(source.id, nowIso, "OK", "", newOffers.size)
+        appendLog(uid, label, "SYNC_SOURCE", "SOURCE", source.id, "Synced ${newOffers.size} new item(s) from ${source.name}")
+        persistToDisk()
+        Result.success(newOffers.size)
       } catch (e: Exception) {
-        updateSourceRunStatus(source.id, nowIso, "FAILED", e.message ?: "Sync failed", 0)
+        updateSourceStatus(source.id, nowIso, "FAILED", e.message ?: "Sync failed", 0)
+        persistToDisk()
         Result.failure(e)
       }
     }
@@ -502,37 +623,26 @@ class BdRepository(private val context: Context) {
     }
   }
 
-  private suspend fun updateSourceRunStatus(sourceId: String, lastRunAt: String, status: String, error: String, collected: Int) {
-    try {
-      db.collection("sources").document(sourceId).update(
-        mapOf(
-          "lastRunAt" to lastRunAt,
-          "lastStatus" to status,
-          "lastError" to error.take(500),
-          "itemsCollected" to collected,
-          "updatedAt" to FieldValue.serverTimestamp()
-        )
-      ).await()
-    } catch (_: Exception) {
+  private fun updateSourceStatus(sourceId: String, lastRunAt: String, status: String, error: String, collected: Int) {
+    _sources.value = _sources.value.map {
+      if (it.id == sourceId) {
+        it.copy(lastRunAt = lastRunAt, lastStatus = status, lastError = error.take(500), itemsCollected = collected, updatedAtMs = System.currentTimeMillis())
+      } else it
     }
   }
 
-  private suspend fun appendAdminLog(action: String, targetType: String, targetId: String, summary: String) {
-    val uid = currentUid() ?: return
-    val email = currentEmail().orEmpty()
-    try {
-      db.collection("adminLogs").document().set(
-        mapOf(
-          "adminUid" to uid,
-          "adminEmail" to email.take(150),
-          "action" to action.take(100),
-          "targetType" to targetType.take(60),
-          "targetId" to targetId.take(128),
-          "summary" to summary.take(500),
-          "createdAt" to FieldValue.serverTimestamp()
-        )
-      ).await()
-    } catch (_: Exception) {
+  private fun <T> JSONArray?.toList(mapper: (JSONObject) -> T): List<T> {
+    if (this == null) return emptyList()
+    val out = ArrayList<T>(length())
+    for (i in 0 until length()) {
+      optJSONObject(i)?.let { out.add(mapper(it)) }
     }
+    return out
+  }
+
+  private fun <T> List<T>.toJsonArray(mapper: (T) -> JSONObject): JSONArray {
+    val arr = JSONArray()
+    forEach { arr.put(mapper(it)) }
+    return arr
   }
 }

@@ -244,7 +244,7 @@ fun BdPrivacyPolicyDialog(onDismiss: () -> Unit) {
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-          "1. Isolated Module Auth: BD Business & Offers uses Google Sign-In strictly for accessing saved bookmarks, search history, notifications, and listing reports.",
+          "1. No Extra Login: BD Business & Offers uses your existing RM Suite session directly—no Google Sign-In is required.",
           fontSize = 12.sp
         )
         Text(
@@ -252,11 +252,11 @@ fun BdPrivacyPolicyDialog(onDismiss: () -> Unit) {
           fontSize = 12.sp
         )
         Text(
-          "3. Public Business & Offer Sources: Listings are collected only from authorized public APIs, RSS/JSON feeds, or manual admin curation. Unverified listings are clearly labeled.",
+          "3. Public Business & Offer Sources: Listings can be curated manually by Admin/Mentor roles or synced from authorized HTTPS public JSON/API feeds. Unverified listings are clearly labeled.",
           fontSize = 12.sp
         )
         Text(
-          "4. User Isolation: Your saved businesses, saved offers, search history, and notifications are secured by per-user Firestore Security Rules.",
+          "4. Local On-Device Storage: Your businesses, offers, bookmarks, search history, notifications, and reports are stored privately on this device inside an isolated module file.",
           fontSize = 12.sp
         )
       }
