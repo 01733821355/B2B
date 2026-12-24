@@ -151,6 +151,13 @@ fun MoreScreen(
       }
     }
 
+    // Additive Module Entry: BD Business & Offers
+    item {
+      com.example.bdbusiness.ui.BdBusinessEntryCard(
+        onClick = { onNavigate(Screen.BdBusinessAndOffers) }
+      )
+    }
+
     // Security & Biometric Sign In
     item {
       val context = LocalContext.current

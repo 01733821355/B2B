@@ -378,10 +378,13 @@ fun EblMainApp(viewModel: AppViewModel) {
   val configuration = LocalConfiguration.current
   val isWideScreen = configuration.screenWidthDp >= 600
 
+  val isBdModuleActive = currentScreen is Screen.BdBusinessAndOffers
+
   Scaffold(
     modifier = Modifier.fillMaxSize().testTag("ebl_main_scaffold"),
     snackbarHost = { SnackbarHost(snackbarHostState) },
     topBar = {
+      if (isBdModuleActive) return@Scaffold
       val canGoBack = currentScreen !is Screen.RmDashboard &&
         currentScreen !is Screen.AdminDashboard &&
         currentScreen !is Screen.MentorDashboard
@@ -428,7 +431,7 @@ fun EblMainApp(viewModel: AppViewModel) {
       }
     },
     bottomBar = {
-      if (!isWideScreen) {
+      if (!isWideScreen && !isBdModuleActive) {
         EblBottomNav(
           userRole = user.role,
           currentScreen = currentScreen,
@@ -442,7 +445,7 @@ fun EblMainApp(viewModel: AppViewModel) {
         .fillMaxSize()
         .padding(innerPadding)
     ) {
-      if (isWideScreen) {
+      if (isWideScreen && !isBdModuleActive) {
         EblNavigationRail(
           userRole = user.role,
           currentScreen = currentScreen,
@@ -611,6 +614,7 @@ fun EblMainApp(viewModel: AppViewModel) {
               onUploadBannerBackground = {
                 bannerPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
               },
+              onOpenBdBusiness = { viewModel.navigateTo(Screen.BdBusinessAndOffers) },
               onRefresh = { viewModel.refreshData() }
             )
           }
@@ -784,6 +788,20 @@ fun EblMainApp(viewModel: AppViewModel) {
               customTargets = customTargets,
               allQuarterCustomTargets = allQuarterCustomTargets,
               onBack = { viewModel.navigateBack() }
+            )
+          }
+
+          is Screen.BdBusinessAndOffers -> {
+            com.example.bdbusiness.ui.BdBusinessEntryScreen(
+              onBackToHome = {
+                if (!viewModel.navigateBack()) {
+                  when (user.role) {
+                    "ADMIN" -> viewModel.navigateTo(Screen.AdminDashboard)
+                    "MENTOR" -> viewModel.navigateTo(Screen.MentorDashboard)
+                    else -> viewModel.navigateTo(Screen.RmDashboard)
+                  }
+                }
+              }
             )
           }
         }

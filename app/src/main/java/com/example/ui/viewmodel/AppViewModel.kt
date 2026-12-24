@@ -59,6 +59,7 @@ sealed class Screen {
   object More : Screen()
   object TargetVsAchievement : Screen()
   data class FieldRoutePlanner(val initialSelectedFileIds: List<String> = emptyList()) : Screen()
+  object BdBusinessAndOffers : Screen()
 }
 
 data class KpiStats(

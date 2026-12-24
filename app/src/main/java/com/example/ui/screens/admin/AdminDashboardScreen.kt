@@ -251,6 +251,13 @@ fun AdminDashboardScreen(
         }
       }
     }
+    // Additive Module Entry: BD Business & Offers
+    item {
+      com.example.bdbusiness.ui.BdBusinessEntryCard(
+        onClick = { onNavigate(Screen.BdBusinessAndOffers) },
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+      )
+    }
     // 3D Banking Card Portfolio Deck
     item {
       com.example.ui.common.CardProductPortfolioStrip(

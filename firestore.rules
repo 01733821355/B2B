@@ -1,0 +1,339 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===== Helper Functions =====
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email_verified == true && request.auth.token.email == 'mdbappyhossain018@gmail.com')
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9._-]+$');
+    }
+
+    function validStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function optStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function optNum(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function validTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function hasNoForbiddenIdField(data) {
+      return !('id' in data);
+    }
+
+    // ===== Validators =====
+    function isValidAdminUser(data) {
+      return data.keys().hasOnly(['email', 'displayName', 'role', 'createdAt']) &&
+        hasNoForbiddenIdField(data) &&
+        validStr(data.email, 3, 150) &&
+        validStr(data.displayName, 0, 100) &&
+        data.role in ['SUPER_ADMIN', 'MODERATOR'] &&
+        validTimestamp(data.createdAt);
+    }
+
+    function isValidBusiness(data) {
+      return data.keys().hasOnly([
+          'companyName', 'fullAddress', 'division', 'district', 'upazila', 'area', 'postcode',
+          'businessCategory', 'industry', 'businessType', 'dealerDistributorStatus', 'entityStatus',
+          'contactPerson', 'phoneNumber', 'emailAddress', 'website', 'facebookPage', 'linkedinPage',
+          'googleMapsUrl', 'latitude', 'longitude', 'sourceLink', 'lastVerifiedDate',
+          'verificationStatus', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        hasNoForbiddenIdField(data) &&
+        validStr(data.companyName, 1, 200) &&
+        optStr(data, 'fullAddress', 400) &&
+        optStr(data, 'division', 80) &&
+        optStr(data, 'district', 80) &&
+        optStr(data, 'upazila', 80) &&
+        optStr(data, 'area', 120) &&
+        optStr(data, 'postcode', 20) &&
+        data.businessCategory in [
+          'Dealer', 'Distributor', 'Corporate', 'Retailer', 'Manufacturer',
+          'Importer', 'Exporter', 'Wholesaler', 'Supplier', 'Service Provider', 'SME', 'Other'
+        ] &&
+        optStr(data, 'industry', 100) &&
+        optStr(data, 'businessType', 100) &&
+        optStr(data, 'dealerDistributorStatus', 60) &&
+        optStr(data, 'entityStatus', 60) &&
+        optStr(data, 'contactPerson', 120) &&
+        optStr(data, 'phoneNumber', 40) &&
+        optStr(data, 'emailAddress', 150) &&
+        optStr(data, 'website', 300) &&
+        optStr(data, 'facebookPage', 300) &&
+        optStr(data, 'linkedinPage', 300) &&
+        optStr(data, 'googleMapsUrl', 400) &&
+        (data.latitude is number && data.latitude >= -90 && data.latitude <= 90) &&
+        (data.longitude is number && data.longitude >= -180 && data.longitude <= 180) &&
+        optStr(data, 'sourceLink', 400) &&
+        optStr(data, 'lastVerifiedDate', 40) &&
+        data.verificationStatus in ['VERIFIED', 'PENDING', 'UNVERIFIED', 'REJECTED'] &&
+        validStr(data.createdBy, 1, 128) &&
+        validTimestamp(data.createdAt) &&
+        validTimestamp(data.updatedAt);
+    }
+
+    function isValidOffer(data) {
+      return data.keys().hasOnly([
+          'title', 'description', 'merchantName', 'bankName', 'cardType', 'offerType', 'category',
+          'discountText', 'cashbackPercent', 'promoCode', 'division', 'district', 'area',
+          'validFrom', 'validUntil', 'terms', 'sourceName', 'sourceLink',
+          'verificationStatus', 'offerStatus', 'duplicateHash', 'lastVerifiedDate',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        hasNoForbiddenIdField(data) &&
+        validStr(data.title, 1, 220) &&
+        optStr(data, 'description', 1200) &&
+        validStr(data.merchantName, 1, 150) &&
+        optStr(data, 'bankName', 120) &&
+        optStr(data, 'cardType', 120) &&
+        validStr(data.offerType, 1, 80) &&
+        validStr(data.category, 1, 60) &&
+        optStr(data, 'discountText', 100) &&
+        optNum(data, 'cashbackPercent', 0, 100) &&
+        optStr(data, 'promoCode', 60) &&
+        optStr(data, 'division', 80) &&
+        optStr(data, 'district', 80) &&
+        optStr(data, 'area', 120) &&
+        optStr(data, 'validFrom', 30) &&
+        optStr(data, 'validUntil', 30) &&
+        optStr(data, 'terms', 1000) &&
+        optStr(data, 'sourceName', 150) &&
+        optStr(data, 'sourceLink', 400) &&
+        data.verificationStatus in ['VERIFIED', 'PENDING', 'UNVERIFIED', 'REJECTED'] &&
+        data.offerStatus in ['ACTIVE', 'EXPIRING_SOON', 'EXPIRED', 'ARCHIVED'] &&
+        optStr(data, 'duplicateHash', 128) &&
+        optStr(data, 'lastVerifiedDate', 40) &&
+        validStr(data.createdBy, 1, 128) &&
+        validTimestamp(data.createdAt) &&
+        validTimestamp(data.updatedAt);
+    }
+
+    function isValidSavedBusiness(data) {
+      return data.keys().hasOnly(['userId', 'businessId', 'companyName', 'district', 'businessCategory', 'savedAt']) &&
+        hasNoForbiddenIdField(data) &&
+        validStr(data.userId, 1, 128) &&
+        validStr(data.businessId, 1, 128) &&
+        validStr(data.companyName, 1, 200) &&
+        optStr(data, 'district', 80) &&
+        optStr(data, 'businessCategory', 60) &&
+        validTimestamp(data.savedAt);
+    }
+
+    function isValidSavedOffer(data) {
+      return data.keys().hasOnly(['userId', 'offerId', 'title', 'merchantName', 'validUntil', 'savedAt']) &&
+        hasNoForbiddenIdField(data) &&
+        validStr(data.userId, 1, 128) &&
+        validStr(data.offerId, 1, 128) &&
+        validStr(data.title, 1, 220) &&
+        optStr(data, 'merchantName', 150) &&
+        optStr(data, 'validUntil', 30) &&
+        validTimestamp(data.savedAt);
+    }
+
+    function isValidSearchHistory(data) {
+      return data.keys().hasOnly(['userId', 'queryText', 'moduleType', 'district', 'category', 'createdAt']) &&
+        hasNoForbiddenIdField(data) &&
+        validStr(data.userId, 1, 128) &&
+        validStr(data.queryText, 1, 200) &&
+        data.moduleType in ['BUSINESS', 'OFFER'] &&
+        optStr(data, 'district', 80) &&
+        optStr(data, 'category', 80) &&
+        validTimestamp(data.createdAt);
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasOnly(['userId', 'title', 'body', 'notifType', 'targetId', 'readState', 'createdAt']) &&
+        hasNoForbiddenIdField(data) &&
+        validStr(data.userId, 1, 128) &&
+        validStr(data.title, 1, 160) &&
+        validStr(data.body, 1, 600) &&
+        data.notifType in ['NEW_OFFER', 'EXPIRING_SOON', 'NEARBY_BUSINESS', 'SYSTEM'] &&
+        optStr(data, 'targetId', 128) &&
+        data.readState in ['UNREAD', 'READ'] &&
+        validTimestamp(data.createdAt);
+    }
+
+    function isValidUserReport(data) {
+      return data.keys().hasOnly([
+          'userId', 'userEmail', 'targetType', 'targetId', 'targetTitle',
+          'reason', 'details', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ]) &&
+        hasNoForbiddenIdField(data) &&
+        validStr(data.userId, 1, 128) &&
+        optStr(data, 'userEmail', 150) &&
+        data.targetType in ['BUSINESS', 'OFFER'] &&
+        validStr(data.targetId, 1, 128) &&
+        validStr(data.targetTitle, 1, 220) &&
+        data.reason in ['INCORRECT_INFO', 'EXPIRED', 'DUPLICATE', 'CLOSED_BUSINESS', 'SUSPICIOUS', 'OTHER'] &&
+        optStr(data, 'details', 1000) &&
+        data.status in ['OPEN', 'REVIEWED', 'RESOLVED', 'DISMISSED'] &&
+        optStr(data, 'adminNote', 500) &&
+        validTimestamp(data.createdAt) &&
+        validTimestamp(data.updatedAt);
+    }
+
+    function isValidSource(data) {
+      return data.keys().hasOnly([
+          'name', 'sourceType', 'category', 'url', 'enabledState',
+          'lastRunAt', 'lastStatus', 'lastError', 'itemsCollected', 'createdAt', 'updatedAt'
+        ]) &&
+        hasNoForbiddenIdField(data) &&
+        validStr(data.name, 1, 160) &&
+        data.sourceType in ['OFFICIAL_API', 'RSS_FEED', 'PUBLIC_JSON', 'MANUAL'] &&
+        optStr(data, 'category', 80) &&
+        validStr(data.url, 1, 400) &&
+        data.enabledState in ['ENABLED', 'DISABLED'] &&
+        optStr(data, 'lastRunAt', 40) &&
+        data.lastStatus in ['OK', 'FAILED', 'PENDING', 'NEVER'] &&
+        optStr(data, 'lastError', 500) &&
+        optNum(data, 'itemsCollected', 0, 100000) &&
+        validTimestamp(data.createdAt) &&
+        validTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminLog(data) {
+      return data.keys().hasOnly(['adminUid', 'adminEmail', 'action', 'targetType', 'targetId', 'summary', 'createdAt']) &&
+        hasNoForbiddenIdField(data) &&
+        validStr(data.adminUid, 1, 128) &&
+        optStr(data, 'adminEmail', 150) &&
+        validStr(data.action, 1, 100) &&
+        validStr(data.targetType, 1, 60) &&
+        optStr(data, 'targetId', 128) &&
+        validStr(data.summary, 1, 500) &&
+        validTimestamp(data.createdAt);
+    }
+
+    // ===== Collection Rules =====
+
+    match /admins/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(uid) && isValidAdminUser(request.resource.data);
+      allow delete: if isAdmin() && uid != request.auth.uid;
+    }
+
+    match /businesses/{businessId} {
+      allow get, list: if isSignedIn();
+      allow create: if isAdmin() && isValidId(businessId) &&
+        isValidBusiness(request.resource.data) &&
+        request.resource.data.createdBy == request.auth.uid;
+      allow update: if isAdmin() &&
+        isValidBusiness(request.resource.data) &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /offers/{offerId} {
+      allow get, list: if isSignedIn();
+      allow create: if isAdmin() && isValidId(offerId) &&
+        isValidOffer(request.resource.data) &&
+        request.resource.data.createdBy == request.auth.uid;
+      allow update: if isAdmin() &&
+        isValidOffer(request.resource.data) &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /savedBusinesses/{docId} {
+      allow get, list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(docId) &&
+        isValidSavedBusiness(request.resource.data) &&
+        request.resource.data.userId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    match /savedOffers/{docId} {
+      allow get, list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(docId) &&
+        isValidSavedOffer(request.resource.data) &&
+        request.resource.data.userId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    match /searchHistory/{docId} {
+      allow get, list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(docId) &&
+        isValidSearchHistory(request.resource.data) &&
+        request.resource.data.userId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    match /notifications/{docId} {
+      allow get, list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(docId) && isValidNotification(request.resource.data) && (
+        isAdmin() ||
+        (isSignedIn() && request.resource.data.userId == request.auth.uid && request.resource.data.readState == 'UNREAD')
+      );
+      allow update: if (isSignedIn() && resource.data.userId == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readState']) &&
+          request.resource.data.readState in ['UNREAD', 'READ']) ||
+        (isAdmin() && isValidNotification(request.resource.data) &&
+          request.resource.data.userId == resource.data.userId &&
+          request.resource.data.createdAt == resource.data.createdAt);
+      allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    match /userReports/{reportId} {
+      allow get, list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(reportId) &&
+        isValidUserReport(request.resource.data) &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'OPEN' &&
+        (!('adminNote' in request.resource.data) || request.resource.data.adminNote == '');
+      allow update: if isAdmin() &&
+        isValidUserReport(request.resource.data) &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid && resource.data.status == 'OPEN');
+    }
+
+    match /sources/{sourceId} {
+      allow get, list: if isSignedIn();
+      allow create: if isAdmin() && isValidId(sourceId) && isValidSource(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidSource(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /adminLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) &&
+        isValidAdminLog(request.resource.data) &&
+        request.resource.data.adminUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

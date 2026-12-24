@@ -101,6 +101,7 @@ fun RmDashboardScreen(
   onViewPendingDocs: () -> Unit = {},
   onFileClick: (CustomerFileEntity) -> Unit,
   onDownloadReport: () -> Unit,
+  onOpenBdBusiness: () -> Unit = {},
   target: RmTargetEntity? = null,
   targetCriteria: List<String> = listOf("Credit Card", "Corporate Card", "B2B"),
   assignedCriteria: List<String> = emptyList(),
@@ -518,6 +519,14 @@ fun RmDashboardScreen(
           )
         }
       }
+    }
+
+    // Additive Module Entry: BD Business & Offers
+    item {
+      com.example.bdbusiness.ui.BdBusinessEntryCard(
+        onClick = onOpenBdBusiness,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+      )
     }
 
     // List of recent customer files

@@ -1,0 +1,183 @@
+{
+  "databaseId": "ai-studio-android-eblrmfil-7b845611-a010-4c62-9cba-974e75be4a24",
+  "auth": {
+    "provider": "google.com",
+    "bootstrapAdminEmails": ["mdbappyhossain018@gmail.com"]
+  },
+  "entities": {
+    "AdminUser": {
+      "collection": "admins",
+      "description": "Authorized administrators for BD Business & Offers console.",
+      "fields": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 150, "required": true },
+        "displayName": { "type": "string", "maxLength": 100, "required": true },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "MODERATOR"], "required": true },
+        "createdAt": { "type": "timestamp", "immutable": true, "required": true }
+      }
+    },
+    "Business": {
+      "collection": "businesses",
+      "description": "Verified and pending Bangladesh business directory listings.",
+      "fields": {
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 200, "required": true },
+        "fullAddress": { "type": "string", "maxLength": 400 },
+        "division": { "type": "string", "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 80 },
+        "upazila": { "type": "string", "maxLength": 80 },
+        "area": { "type": "string", "maxLength": 120 },
+        "postcode": { "type": "string", "maxLength": 20 },
+        "businessCategory": {
+          "type": "string",
+          "enum": ["Dealer", "Distributor", "Corporate", "Retailer", "Manufacturer", "Importer", "Exporter", "Wholesaler", "Supplier", "Service Provider", "SME", "Other"],
+          "required": true
+        },
+        "industry": { "type": "string", "maxLength": 100 },
+        "businessType": { "type": "string", "maxLength": 100 },
+        "dealerDistributorStatus": { "type": "string", "maxLength": 60 },
+        "entityStatus": { "type": "string", "maxLength": 60 },
+        "contactPerson": { "type": "string", "maxLength": 120 },
+        "phoneNumber": { "type": "string", "maxLength": 40 },
+        "emailAddress": { "type": "string", "maxLength": 150 },
+        "website": { "type": "string", "maxLength": 300 },
+        "facebookPage": { "type": "string", "maxLength": 300 },
+        "linkedinPage": { "type": "string", "maxLength": 300 },
+        "googleMapsUrl": { "type": "string", "maxLength": 400 },
+        "latitude": { "type": "number", "min": -90, "max": 90, "required": true },
+        "longitude": { "type": "number", "min": -180, "max": 180, "required": true },
+        "sourceLink": { "type": "string", "maxLength": 400 },
+        "lastVerifiedDate": { "type": "string", "maxLength": 40 },
+        "verificationStatus": { "type": "string", "enum": ["VERIFIED", "PENDING", "UNVERIFIED", "REJECTED"], "required": true },
+        "createdBy": { "type": "string", "maxLength": 128, "immutable": true, "required": true },
+        "createdAt": { "type": "timestamp", "immutable": true, "required": true },
+        "updatedAt": { "type": "timestamp", "required": true }
+      }
+    },
+    "Offer": {
+      "collection": "offers",
+      "description": "Nationwide Bangladesh offers from permitted public/authorized sources.",
+      "fields": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 220, "required": true },
+        "description": { "type": "string", "maxLength": 1200 },
+        "merchantName": { "type": "string", "minLength": 1, "maxLength": 150, "required": true },
+        "bankName": { "type": "string", "maxLength": 120 },
+        "cardType": { "type": "string", "maxLength": 120 },
+        "offerType": { "type": "string", "maxLength": 80, "required": true },
+        "category": { "type": "string", "maxLength": 60, "required": true },
+        "discountText": { "type": "string", "maxLength": 100 },
+        "cashbackPercent": { "type": "number", "min": 0, "max": 100 },
+        "promoCode": { "type": "string", "maxLength": 60 },
+        "division": { "type": "string", "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 80 },
+        "area": { "type": "string", "maxLength": 120 },
+        "validFrom": { "type": "string", "maxLength": 30 },
+        "validUntil": { "type": "string", "maxLength": 30 },
+        "terms": { "type": "string", "maxLength": 1000 },
+        "sourceName": { "type": "string", "maxLength": 150 },
+        "sourceLink": { "type": "string", "maxLength": 400 },
+        "verificationStatus": { "type": "string", "enum": ["VERIFIED", "PENDING", "UNVERIFIED", "REJECTED"], "required": true },
+        "offerStatus": { "type": "string", "enum": ["ACTIVE", "EXPIRING_SOON", "EXPIRED", "ARCHIVED"], "required": true },
+        "duplicateHash": { "type": "string", "maxLength": 128 },
+        "lastVerifiedDate": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "maxLength": 128, "immutable": true, "required": true },
+        "createdAt": { "type": "timestamp", "immutable": true, "required": true },
+        "updatedAt": { "type": "timestamp", "required": true }
+      }
+    },
+    "SavedBusiness": {
+      "collection": "savedBusinesses",
+      "description": "User-isolated bookmarked businesses.",
+      "fields": {
+        "userId": { "type": "string", "immutable": true, "required": true },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "immutable": true, "required": true },
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 200, "required": true },
+        "district": { "type": "string", "maxLength": 80 },
+        "businessCategory": { "type": "string", "maxLength": 60 },
+        "savedAt": { "type": "timestamp", "immutable": true, "required": true }
+      }
+    },
+    "SavedOffer": {
+      "collection": "savedOffers",
+      "description": "User-isolated bookmarked offers.",
+      "fields": {
+        "userId": { "type": "string", "immutable": true, "required": true },
+        "offerId": { "type": "string", "minLength": 1, "maxLength": 128, "immutable": true, "required": true },
+        "title": { "type": "string", "minLength": 1, "maxLength": 220, "required": true },
+        "merchantName": { "type": "string", "maxLength": 150 },
+        "validUntil": { "type": "string", "maxLength": 30 },
+        "savedAt": { "type": "timestamp", "immutable": true, "required": true }
+      }
+    },
+    "SearchHistory": {
+      "collection": "searchHistory",
+      "description": "User-isolated recent searches across businesses and offers.",
+      "fields": {
+        "userId": { "type": "string", "immutable": true, "required": true },
+        "queryText": { "type": "string", "minLength": 1, "maxLength": 200, "required": true },
+        "moduleType": { "type": "string", "enum": ["BUSINESS", "OFFER"], "required": true },
+        "district": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "timestamp", "immutable": true, "required": true }
+      }
+    },
+    "ModuleNotification": {
+      "collection": "notifications",
+      "description": "User-isolated notifications for offers, expiry alerts, and nearby businesses.",
+      "fields": {
+        "userId": { "type": "string", "immutable": true, "required": true },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160, "required": true },
+        "body": { "type": "string", "minLength": 1, "maxLength": 600, "required": true },
+        "notifType": { "type": "string", "enum": ["NEW_OFFER", "EXPIRING_SOON", "NEARBY_BUSINESS", "SYSTEM"], "required": true },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "readState": { "type": "string", "enum": ["UNREAD", "READ"], "required": true },
+        "createdAt": { "type": "timestamp", "immutable": true, "required": true }
+      }
+    },
+    "UserReport": {
+      "collection": "userReports",
+      "description": "User-submitted reports for incorrect, duplicate, or expired listings.",
+      "fields": {
+        "userId": { "type": "string", "immutable": true, "required": true },
+        "userEmail": { "type": "string", "maxLength": 150 },
+        "targetType": { "type": "string", "enum": ["BUSINESS", "OFFER"], "required": true },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128, "required": true },
+        "targetTitle": { "type": "string", "minLength": 1, "maxLength": 220, "required": true },
+        "reason": { "type": "string", "enum": ["INCORRECT_INFO", "EXPIRED", "DUPLICATE", "CLOSED_BUSINESS", "SUSPICIOUS", "OTHER"], "required": true },
+        "details": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["OPEN", "REVIEWED", "RESOLVED", "DISMISSED"], "required": true },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "timestamp", "immutable": true, "required": true },
+        "updatedAt": { "type": "timestamp", "required": true }
+      }
+    },
+    "DataSource": {
+      "collection": "sources",
+      "description": "Permitted public API, RSS, JSON, or manual offer/business ingestion sources.",
+      "fields": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 160, "required": true },
+        "sourceType": { "type": "string", "enum": ["OFFICIAL_API", "RSS_FEED", "PUBLIC_JSON", "MANUAL"], "required": true },
+        "category": { "type": "string", "maxLength": 80 },
+        "url": { "type": "string", "minLength": 1, "maxLength": 400, "required": true },
+        "enabledState": { "type": "string", "enum": ["ENABLED", "DISABLED"], "required": true },
+        "lastRunAt": { "type": "string", "maxLength": 40 },
+        "lastStatus": { "type": "string", "enum": ["OK", "FAILED", "PENDING", "NEVER"], "required": true },
+        "lastError": { "type": "string", "maxLength": 500 },
+        "itemsCollected": { "type": "number", "min": 0, "max": 100000 },
+        "createdAt": { "type": "timestamp", "immutable": true, "required": true },
+        "updatedAt": { "type": "timestamp", "required": true }
+      }
+    },
+    "AdminLog": {
+      "collection": "adminLogs",
+      "description": "Immutable admin audit log for BD Business & Offers changes.",
+      "fields": {
+        "adminUid": { "type": "string", "immutable": true, "required": true },
+        "adminEmail": { "type": "string", "maxLength": 150 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 100, "required": true },
+        "targetType": { "type": "string", "minLength": 1, "maxLength": 60, "required": true },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 500, "required": true },
+        "createdAt": { "type": "timestamp", "immutable": true, "required": true }
+      }
+    }
+  }
+}
