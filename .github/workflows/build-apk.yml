@@ -102,9 +102,15 @@ jobs:
           # Ensure Gradle auto-download of SDK is enabled
           grep -q "android.builder.sdkDownload" gradle.properties 2>/dev/null || echo "android.builder.sdkDownload=true" >> gradle.properties
 
+          # Restore consistent debug.keystore from GitHub Secret (keeps Firebase Google Sign-In SHA-1 valid)
+          if [ -n "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" ]; then
+            echo "Restoring debug.keystore from DEBUG_KEYSTORE_BASE64 secret..."
+            echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | base64 -d > debug.keystore
+          fi
+
           # Generate debug.keystore if missing for signingConfigs.debugConfig
           if [ ! -f "debug.keystore" ]; then
-            echo "Generating debug.keystore..."
+            echo "WARNING: Generating new debug.keystore (register its SHA-1 in Firebase Console for Google Sign-In)..."
             keytool -genkeypair -v \
               -keystore debug.keystore \
               -storepass android \
@@ -115,6 +121,7 @@ jobs:
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US" \
               -storetype PKCS12
+            keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:" || true
           fi
           mkdir -p ~/.android app
           cp debug.keystore ~/.android/debug.keystore || true

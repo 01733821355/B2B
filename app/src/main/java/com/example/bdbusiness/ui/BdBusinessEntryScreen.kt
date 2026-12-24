@@ -34,6 +34,8 @@ import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PrivacyTip
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
@@ -52,6 +54,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -68,8 +71,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,6 +84,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.bdbusiness.data.BdAuthHelper
+import com.example.bdbusiness.data.BdAuthOutcome
 import com.example.bdbusiness.data.BdLanguage
 import com.example.bdbusiness.data.BdRepository
 import com.example.bdbusiness.data.BdTab
@@ -88,6 +94,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -102,24 +109,51 @@ fun BdBusinessEntryScreen(
   onBackToHome: () -> Unit
 ) {
   val context = LocalContext.current
+  val clipboard = LocalClipboardManager.current
   val scope = rememberCoroutineScope()
   var firebaseUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
   var isSigningIn by remember { mutableStateOf(false) }
   var authError by remember { mutableStateOf<String?>(null) }
+  var showSha1Hint by remember { mutableStateOf(false) }
+  var sha1Copied by remember { mutableStateOf(false) }
   var showPrivacyDialog by remember { mutableStateOf(false) }
+  var autoSignInJob by remember { mutableStateOf<Job?>(null) }
+  val installedSha1 = remember(context) { BdAuthHelper.getInstalledApkSha1(context) }
 
   DisposableEffect(Unit) {
     val listener = FirebaseAuth.AuthStateListener { auth ->
       firebaseUser = auth.currentUser
     }
     Firebase.auth.addAuthStateListener(listener)
-    onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    onDispose {
+      autoSignInJob?.cancel()
+      Firebase.auth.removeAuthStateListener(listener)
+    }
   }
 
-  // Attempt silent auto sign-in once if not signed in
+  // Attempt silent auto sign-in once if not signed in; tracked so interactive click cancels it cleanly
   LaunchedEffect(Unit) {
     if (Firebase.auth.currentUser == null) {
-      BdAuthHelper.attemptAutoSignIn(context)
+      autoSignInJob = launch {
+        BdAuthHelper.attemptAutoSignIn(context)
+      }
+    }
+  }
+
+  val handleAuthOutcome: (BdAuthOutcome) -> Unit = { outcome ->
+    when (outcome) {
+      is BdAuthOutcome.Success -> {
+        authError = null
+        showSha1Hint = false
+      }
+      is BdAuthOutcome.Cancelled -> {
+        authError = "Sign-in cancelled: ${outcome.diagnostic}"
+        showSha1Hint = outcome.showSha1Hint
+      }
+      is BdAuthOutcome.Failure -> {
+        authError = outcome.message
+        showSha1Hint = outcome.showSha1Hint
+      }
     }
   }
 
@@ -212,25 +246,52 @@ fun BdBusinessEntryScreen(
               Spacer(modifier = Modifier.height(12.dp))
               Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.errorContainer
+                color = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.fillMaxWidth()
               ) {
-                Text(
-                  text = authError.orEmpty(),
-                  fontSize = 11.5.sp,
-                  color = MaterialTheme.colorScheme.onErrorContainer,
-                  modifier = Modifier.padding(10.dp)
-                )
+                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                  Text(
+                    text = authError.orEmpty(),
+                    fontSize = 11.5.sp,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                  )
+                  if (showSha1Hint) {
+                    Text(
+                      text = "Tips: Ensure a Google account is signed in on this device. If you installed the APK from GitHub Releases, register this APK's SHA-1 in Firebase Console (com.example):",
+                      fontSize = 10.5.sp,
+                      color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f)
+                    )
+                    Text(
+                      text = installedSha1,
+                      fontSize = 10.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    TextButton(
+                      onClick = {
+                        clipboard.setText(AnnotatedString(installedSha1))
+                        sha1Copied = true
+                      },
+                      modifier = Modifier.height(48.dp)
+                    ) {
+                      Icon(Icons.Default.ContentCopy, contentDescription = "Copy SHA-1", modifier = Modifier.size(14.dp))
+                      Spacer(modifier = Modifier.width(6.dp))
+                      Text(if (sha1Copied) "SHA-1 Copied!" else "Copy SHA-1", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                  }
+                }
               }
             }
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(18.dp))
             Button(
               onClick = {
                 if (!isSigningIn) {
+                  autoSignInJob?.cancel()
                   isSigningIn = true
                   authError = null
+                  sha1Copied = false
                   scope.launch {
-                    BdAuthHelper.signInWithGoogleInteractive(context)
-                      .onFailure { authError = it.message }
+                    handleAuthOutcome(BdAuthHelper.signInWithGoogleInteractive(context))
                     isSigningIn = false
                   }
                 }
@@ -254,6 +315,32 @@ fun BdBusinessEntryScreen(
                 Icon(Icons.Default.AccountCircle, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Sign in with Google", fontWeight = FontWeight.Bold)
+              }
+            }
+            if (authError != null) {
+              Spacer(modifier = Modifier.height(8.dp))
+              OutlinedButton(
+                onClick = {
+                  if (!isSigningIn) {
+                    autoSignInJob?.cancel()
+                    isSigningIn = true
+                    authError = null
+                    scope.launch {
+                      handleAuthOutcome(BdAuthHelper.signInWithGoogleIdPicker(context))
+                      isSigningIn = false
+                    }
+                  }
+                },
+                enabled = !isSigningIn,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(48.dp)
+                  .testTag("bd_google_alt_signin_btn")
+              ) {
+                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Try Alternative Google Sign-In", fontSize = 12.5.sp)
               }
             }
             Spacer(modifier = Modifier.height(10.dp))
