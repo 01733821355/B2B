@@ -158,6 +158,16 @@ fun MoreScreen(
       )
     }
 
+    // Additive Module Entry: Universal Phone Book
+    item {
+      val phoneBook by viewModel.phoneBookData.collectAsState()
+      com.example.phonebook.PhoneBookEntryCard(
+        totalContacts = phoneBook.totalRows,
+        isMentor = currentUser.role.equals("MENTOR", ignoreCase = true),
+        onClick = { onNavigate(Screen.PhoneBook) }
+      )
+    }
+
     // Security & Biometric Sign In
     item {
       val context = LocalContext.current

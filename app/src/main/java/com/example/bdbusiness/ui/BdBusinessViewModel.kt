@@ -184,6 +184,12 @@ class BdBusinessViewModel(
         "All" -> true
         "Active" -> o.offerStatus == "ACTIVE" || o.offerStatus == "EXPIRING_SOON"
         "Expiring Soon" -> o.offerStatus == "EXPIRING_SOON"
+        "Motel & Resort" -> o.category.contains("Motel", true) || o.category.contains("Resort", true) || o.title.contains("Resort", true) || o.title.contains("Motel", true)
+        "Hotel" -> o.category.equals("Hotel", true) || o.category.contains("Motel", true) || o.title.contains("Hotel", true)
+        "Shopping Mall" -> o.category.equals("Shopping Mall", true) || o.title.contains("Mall", true)
+        "Chain Shop" -> o.category.equals("Chain Shop", true) || o.category.equals("Shopping", true)
+        "Airlines" -> o.category.equals("Airlines", true)
+        "Travel" -> o.category.equals("Travel", true) || o.category.equals("Airlines", true)
         else -> o.category.equals(quick, true) || o.offerType.contains(quick, true)
       }
       val matchType = type == "ALL" || o.offerType.equals(type, true)
@@ -254,6 +260,17 @@ class BdBusinessViewModel(
     offerBankFilter.value = ""
     offerMinCashback.value = 0.0
     offerIncludeExpired.value = false
+  }
+
+  fun restoreDirectory() {
+    viewModelScope.launch {
+      val (addedBiz, addedOff) = repository.restoreSeedDirectory()
+      if (addedBiz > 0 || addedOff > 0) {
+        _toast.tryEmit("Loaded $addedBiz businesses & $addedOff offer portals.")
+      } else {
+        _toast.tryEmit("Directory is up to date (${businesses.value.size} businesses, ${offers.value.size} offers).")
+      }
+    }
   }
 
   fun saveSearch(queryText: String, moduleType: String, district: String = "", category: String = "") {

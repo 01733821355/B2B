@@ -1,5 +1,7 @@
 package com.example.bdbusiness.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
@@ -24,6 +26,8 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.LocalOffer
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
@@ -51,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -62,7 +67,9 @@ import com.example.bdbusiness.i18n.BdStrings
 import com.example.ui.common.interactiveBounce
 
 private val QUICK_OFFER_FILTERS = listOf(
-  "All", "Active", "Expiring Soon", "Bank", "Credit Card", "Travel", "Restaurant", "Shopping", "Lifestyle"
+  "All", "Bank", "Credit Card", "MFS", "Hotel", "Motel & Resort",
+  "Restaurant", "Shopping Mall", "Chain Shop", "Airlines", "Travel",
+  "Electronics", "Active", "Expiring Soon"
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,6 +87,11 @@ fun BdOffersFinderScreen(
   val results by vm.filteredOffers.collectAsState()
   val savedOffers by vm.savedOffers.collectAsState()
 
+  val context = LocalContext.current
+  val openExternal: (String) -> Unit = { raw ->
+    val safe = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "https://$raw"
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safe))) }
+  }
   var showAdvanced by remember { mutableStateOf(false) }
   var typeExpanded by remember { mutableStateOf(false) }
   var distExpanded by remember { mutableStateOf(false) }
@@ -255,7 +267,18 @@ fun BdOffersFinderScreen(
 
     if (results.isEmpty()) {
       item {
-        BdEmptyState(icon = Icons.Default.LocalOffer, message = s.noOffersEmpty)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+          BdEmptyState(icon = Icons.Default.LocalOffer, message = s.noOffersEmpty)
+          Spacer(modifier = Modifier.height(8.dp))
+          OutlinedButton(
+            onClick = { vm.restoreDirectory() },
+            modifier = Modifier.height(48.dp)
+          ) {
+            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Load Official BD Directory")
+          }
+        }
       }
     } else {
       items(results, key = { it.id }) { offer ->
@@ -265,7 +288,8 @@ fun BdOffersFinderScreen(
           isSaved = isSaved,
           s = s,
           onClick = { vm.openOfferDetail(offer.id) },
-          onToggleSave = { vm.toggleSaveOffer(offer) }
+          onToggleSave = { vm.toggleSaveOffer(offer) },
+          onOpenUrl = openExternal
         )
       }
     }
@@ -278,7 +302,8 @@ private fun BdOfferCard(
   isSaved: Boolean,
   s: BdStrings,
   onClick: () -> Unit,
-  onToggleSave: () -> Unit
+  onToggleSave: () -> Unit,
+  onOpenUrl: (String) -> Unit
 ) {
   Card(
     modifier = Modifier
@@ -373,6 +398,38 @@ private fun BdOfferCard(
         }
         if (offer.sourceName.isNotBlank()) {
           Text(offer.sourceName, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
+      if (offer.sourceLink.isNotBlank() || offer.facebookLink.isNotBlank()) {
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          if (offer.sourceLink.isNotBlank()) {
+            OutlinedButton(
+              onClick = { onOpenUrl(offer.sourceLink) },
+              shape = RoundedCornerShape(10.dp),
+              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+              modifier = Modifier.weight(1f).height(48.dp)
+            ) {
+              Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+              Spacer(modifier = Modifier.width(5.dp))
+              Text("Official Site", fontSize = 11.5.sp, maxLines = 1)
+            }
+          }
+          if (offer.facebookLink.isNotBlank()) {
+            OutlinedButton(
+              onClick = { onOpenUrl(offer.facebookLink) },
+              shape = RoundedCornerShape(10.dp),
+              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+              modifier = Modifier.weight(1f).height(48.dp)
+            ) {
+              Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+              Spacer(modifier = Modifier.width(5.dp))
+              Text("Facebook", fontSize = 11.5.sp, maxLines = 1)
+            }
+          }
         }
       }
     }

@@ -113,6 +113,8 @@ fun RmDashboardScreen(
   onOpenCommunication: () -> Unit = {},
   onOpenImportantDocuments: () -> Unit = {},
   onOpenCompanyProfile: () -> Unit = {},
+  onOpenPhoneBook: () -> Unit = {},
+  phoneBookContactCount: Int = 0,
   onOpenRoutePlanner: () -> Unit = {},
   onOpenTargetVsAchievement: () -> Unit = {},
   bannerBackgroundUrl: String = "",
@@ -526,6 +528,16 @@ fun RmDashboardScreen(
       com.example.bdbusiness.ui.BdBusinessEntryCard(
         onClick = onOpenBdBusiness,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+      )
+    }
+
+    // Additive Module Entry: Universal Phone Book
+    item {
+      com.example.phonebook.PhoneBookEntryCard(
+        totalContacts = phoneBookContactCount,
+        isMentor = false,
+        onClick = onOpenPhoneBook,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
       )
     }
 

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Card
@@ -123,6 +124,22 @@ fun BdDashboardScreen(
                   Icon(Icons.Default.ArrowBack, contentDescription = s.backToHome, tint = Color.White, modifier = Modifier.size(14.dp))
                   Spacer(modifier = Modifier.width(4.dp))
                   Text(s.backToHome, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                }
+              }
+              Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = Color.White.copy(alpha = 0.16f),
+                modifier = Modifier
+                  .interactiveBounce(onClick = { vm.restoreDirectory() })
+                  .testTag("bd_dashboard_refresh_dir")
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Icon(Icons.Default.Refresh, contentDescription = "Refresh Directory", tint = Color.White, modifier = Modifier.size(14.dp))
+                  Spacer(modifier = Modifier.width(4.dp))
+                  Text("Refresh", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                 }
               }
               if (isAdmin) {

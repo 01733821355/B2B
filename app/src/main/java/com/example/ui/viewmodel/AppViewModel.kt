@@ -60,6 +60,7 @@ sealed class Screen {
   object TargetVsAchievement : Screen()
   data class FieldRoutePlanner(val initialSelectedFileIds: List<String> = emptyList()) : Screen()
   object BdBusinessAndOffers : Screen()
+  object PhoneBook : Screen()
 }
 
 data class KpiStats(
@@ -207,6 +208,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
   // Multi-tab Company Profile Workbook Flow for all users (RM, Admin, Mentor)
   val companyWorkbook: StateFlow<com.example.data.model.CompanyWorkbookData> = eblRepository.getCompanyWorkbookFlow()
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.util.ExcelWorkbookParser.getDefaultSampleWorkbook())
+
+  // Isolated Universal Phone Book Repository (Mentor-only Excel upload -> Google Drive -> All Users)
+  private val phoneBookRepository by lazy {
+    com.example.phonebook.PhoneBookRepository(getApplication<Application>())
+  }
+  val phoneBookData: StateFlow<com.example.phonebook.PhoneBookData> by lazy { phoneBookRepository.phoneBook }
+  private val _isPhoneBookBusy = MutableStateFlow(false)
+  val isPhoneBookBusy: StateFlow<Boolean> = _isPhoneBookBusy.asStateFlow()
 
 
   // Filtered files according to user search & filters
@@ -2035,6 +2044,70 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
       } catch (_: Exception) {
         onComplete(false)
       }
+    }
+  }
+
+  // -----------------------------------------------------------------------------------------------
+  // UNIVERSAL PHONE BOOK OPERATIONS (Mentor-only Excel Upload -> Google Drive -> All Users)
+  // -----------------------------------------------------------------------------------------------
+  fun uploadPhoneBookExcel(
+    context: android.content.Context,
+    uri: android.net.Uri,
+    fileName: String,
+    onComplete: (Boolean, String) -> Unit
+  ) {
+    val user = currentUser.value
+    if (user == null || !user.role.equals("MENTOR", ignoreCase = true)) {
+      onComplete(false, "Only a Mentor can upload the Phone Book Excel sheet.")
+      return
+    }
+    viewModelScope.launch {
+      _isPhoneBookBusy.value = true
+      val res = phoneBookRepository.uploadAndPublishToDrive(
+        uri = uri,
+        fileName = fileName,
+        mentorName = user.name.ifBlank { user.rmCode },
+        mentorCode = user.rmCode,
+        eblRepository = eblRepository
+      )
+      _isPhoneBookBusy.value = false
+      res.onSuccess { msg -> onComplete(true, msg) }
+        .onFailure { err -> onComplete(false, err.localizedMessage ?: "Upload failed.") }
+    }
+  }
+
+  fun syncPhoneBookFromDrive(
+    silentIfEmpty: Boolean = false,
+    onComplete: (Boolean, String) -> Unit = { _, _ -> }
+  ) {
+    viewModelScope.launch {
+      _isPhoneBookBusy.value = true
+      val res = phoneBookRepository.syncFromDrive(eblRepository)
+      _isPhoneBookBusy.value = false
+      res.onSuccess { msg ->
+        if (!silentIfEmpty) onComplete(true, msg)
+      }.onFailure { err ->
+        if (!silentIfEmpty) onComplete(false, err.localizedMessage ?: "Sync failed.")
+      }
+    }
+  }
+
+  fun clearPhoneBookSheet(onComplete: (Boolean, String) -> Unit) {
+    val user = currentUser.value
+    if (user == null || !user.role.equals("MENTOR", ignoreCase = true)) {
+      onComplete(false, "Only a Mentor can clear the Phone Book sheet.")
+      return
+    }
+    viewModelScope.launch {
+      _isPhoneBookBusy.value = true
+      val res = phoneBookRepository.clearPhoneBook(
+        mentorCode = user.rmCode,
+        mentorName = user.name.ifBlank { user.rmCode },
+        eblRepository = eblRepository
+      )
+      _isPhoneBookBusy.value = false
+      res.onSuccess { msg -> onComplete(true, msg) }
+        .onFailure { err -> onComplete(false, err.localizedMessage ?: "Clear failed.") }
     }
   }
 }

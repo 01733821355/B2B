@@ -6752,7 +6752,9 @@ class EblRepository(
       // 2. Locate latest company profile / master workbook from active documents
       val allDocs = database.importantDocumentDao().getAllActiveDocuments()
       val matchingDoc = allDocs.firstOrNull { doc ->
-        doc.docId.equals("DOC_COMPANY_PROFILE_MASTER", ignoreCase = true) ||
+        !doc.docId.equals("DOC_PHONE_BOOK_MASTER", ignoreCase = true) &&
+          !doc.category.equals("Phone Book", ignoreCase = true) && (
+          doc.docId.equals("DOC_COMPANY_PROFILE_MASTER", ignoreCase = true) ||
           doc.category.contains("Company", ignoreCase = true) ||
           doc.category.contains("Profile", ignoreCase = true) ||
           doc.category.contains("কোম্পানি", ignoreCase = true) ||
@@ -6764,6 +6766,7 @@ class EblRepository(
           doc.fileName.contains("Profile", ignoreCase = true) ||
           doc.fileName.contains("কোম্পানি", ignoreCase = true) ||
           (doc.fileName.endsWith(".xlsx", ignoreCase = true) || doc.fileName.endsWith(".xls", ignoreCase = true) || doc.fileName.endsWith(".csv", ignoreCase = true))
+        )
       }
 
       if (matchingDoc != null) {
@@ -6786,6 +6789,40 @@ class EblRepository(
   suspend fun resetCompanyWorkbook(uploadedBy: String = "Admin") = withContext(Dispatchers.IO) {
     val defaultWb = com.example.util.ExcelWorkbookParser.getDefaultSampleWorkbook(uploadedBy = uploadedBy)
     saveCompanyWorkbook(defaultWb)
+  }
+
+  // -----------------------------------------------------------------------------------------------
+  // UNIVERSAL PHONE BOOK MASTER DOCUMENT (Mentor Upload -> Google Drive -> All Users)
+  // -----------------------------------------------------------------------------------------------
+  suspend fun getPhoneBookMasterDocument(): com.example.data.model.ImportantDocumentEntity? = withContext(Dispatchers.IO) {
+    database.importantDocumentDao().getAllActiveDocuments().firstOrNull { doc ->
+      doc.docId.equals("DOC_PHONE_BOOK_MASTER", ignoreCase = true) ||
+        doc.category.equals("Phone Book", ignoreCase = true)
+    }
+  }
+
+  suspend fun savePhoneBookMasterDocument(doc: com.example.data.model.ImportantDocumentEntity) = withContext(Dispatchers.IO) {
+    database.importantDocumentDao().insertDocument(doc)
+    applicationScope.launch {
+      syncDocumentUpsertToGoogleSheets(doc)
+    }
+  }
+
+  suspend fun markPhoneBookMasterDeleted(mentorCode: String, mentorName: String) = withContext(Dispatchers.IO) {
+    val existing = database.importantDocumentDao().getDocumentById("DOC_PHONE_BOOK_MASTER")
+    val now = System.currentTimeMillis()
+    if (existing != null) {
+      val deleted = existing.copy(
+        isDeleted = true,
+        updatedAt = now,
+        uploadedBy = mentorCode,
+        uploaderName = mentorName
+      )
+      database.importantDocumentDao().insertDocument(deleted)
+      applicationScope.launch {
+        syncDocumentUpsertToGoogleSheets(deleted)
+      }
+    }
   }
 }
 

@@ -16,8 +16,9 @@ object BdConstants {
   )
 
   val OFFER_CATEGORIES = listOf(
-    "Bank", "Credit Card", "Travel", "Restaurant", "Shopping",
-    "Lifestyle", "Airlines", "Hotel", "Electronics", "Other"
+    "Bank", "Credit Card", "MFS", "Hotel", "Motel & Resort", "Restaurant",
+    "Shopping Mall", "Chain Shop", "Airlines", "Travel", "Shopping",
+    "Lifestyle", "Electronics", "Other"
   )
 
   val VERIFICATION_STATUSES = listOf("VERIFIED", "PENDING", "UNVERIFIED", "REJECTED")
@@ -80,6 +81,7 @@ data class BdOffer(
   val terms: String = "",
   val sourceName: String = "",
   val sourceLink: String = "",
+  val facebookLink: String = "",
   val verificationStatus: String = "UNVERIFIED",
   val offerStatus: String = "ACTIVE",
   val duplicateHash: String = "",

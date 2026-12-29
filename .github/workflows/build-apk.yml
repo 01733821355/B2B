@@ -63,6 +63,11 @@ jobs:
               touch .env
             fi
           fi
+          if [ -n "${{ secrets.GOOGLE_MAPS_API_KEY }}" ]; then
+            echo "Injecting GOOGLE_MAPS_API_KEY from GitHub Secrets into .env..."
+            sed -i '/^GOOGLE_MAPS_API_KEY=/d' .env 2>/dev/null || true
+            echo "GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}" >> .env
+          fi
 
           # Pre-seed app/google-services.json if missing on GitHub runner
           if [ ! -f "app/google-services.json" ]; then

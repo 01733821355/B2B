@@ -290,6 +290,17 @@ fun MentorDashboardScreen(
       )
     }
 
+    // Additive Module Entry: Universal Phone Book (Mentor uploads Excel to Drive)
+    item {
+      val phoneBook by viewModel.phoneBookData.collectAsState()
+      com.example.phonebook.PhoneBookEntryCard(
+        totalContacts = phoneBook.totalRows,
+        isMentor = true,
+        onClick = { onNavigate(Screen.PhoneBook) },
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+      )
+    }
+
     // 3D Banking Card Portfolio Deck (VISA / Mastercard / UnionPay)
     item {
       com.example.ui.common.CardProductPortfolioStrip(

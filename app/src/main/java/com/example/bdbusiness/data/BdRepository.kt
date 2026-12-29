@@ -61,8 +61,37 @@ class BdRepository(private val context: Context) {
   private val _adminLogs = MutableStateFlow<List<BdAdminLog>>(emptyList())
   val adminLogs: StateFlow<List<BdAdminLog>> = _adminLogs.asStateFlow()
 
+  private var seedVersion: Int = 0
+
   init {
     loadFromDisk()
+    if (seedVersion < BdSeedData.SEED_VERSION || (_businesses.value.isEmpty() && _offers.value.isEmpty())) {
+      mergeSeedDataInternal()
+    }
+  }
+
+  private fun mergeSeedDataInternal() {
+    val now = System.currentTimeMillis()
+    val seedBiz = BdSeedData.initialBusinesses(now)
+    val seedOff = BdSeedData.initialOffers(now)
+    val seedSrc = BdSeedData.initialSources(now)
+
+    val existingBizIds = _businesses.value.map { it.id }.toSet()
+    val existingOffIds = _offers.value.map { it.id }.toSet()
+    val existingSrcIds = _sources.value.map { it.id }.toSet()
+
+    _businesses.value = _businesses.value + seedBiz.filterNot { it.id in existingBizIds }
+    _offers.value = _offers.value + seedOff.filterNot { it.id in existingOffIds }
+    _sources.value = _sources.value + seedSrc.filterNot { it.id in existingSrcIds }
+    seedVersion = BdSeedData.SEED_VERSION
+    persistToDisk()
+  }
+
+  suspend fun restoreSeedDirectory(): Pair<Int, Int> = withContext(Dispatchers.IO) {
+    val beforeBiz = _businesses.value.size
+    val beforeOff = _offers.value.size
+    mergeSeedDataInternal()
+    (_businesses.value.size - beforeBiz) to (_offers.value.size - beforeOff)
   }
 
   private fun newId(): String = UUID.randomUUID().toString().replace("-", "").take(20)
@@ -72,6 +101,7 @@ class BdRepository(private val context: Context) {
       if (!storeFile.exists()) return
       try {
         val root = JSONObject(storeFile.readText(Charsets.UTF_8))
+        seedVersion = root.optInt("seedVersion", 0)
         _businesses.value = root.optJSONArray("businesses").toList { o ->
           BdBusiness(
             id = o.optString("id"),
@@ -125,6 +155,7 @@ class BdRepository(private val context: Context) {
             terms = o.optString("terms"),
             sourceName = o.optString("sourceName"),
             sourceLink = o.optString("sourceLink"),
+            facebookLink = o.optString("facebookLink"),
             verificationStatus = o.optString("verificationStatus", "UNVERIFIED"),
             offerStatus = o.optString("offerStatus", "ACTIVE"),
             duplicateHash = o.optString("duplicateHash"),
@@ -224,7 +255,8 @@ class BdRepository(private val context: Context) {
           )
         }
       } catch (_: Exception) {
-        // Ignore corrupted store file safely
+        // Corrupted store file: allow seed fallback
+        seedVersion = 0
       }
     }
   }
@@ -232,6 +264,7 @@ class BdRepository(private val context: Context) {
   private fun persistToDisk() {
     synchronized(lock) {
       val root = JSONObject()
+      root.put("seedVersion", seedVersion)
       root.put("businesses", _businesses.value.toJsonArray { b ->
         JSONObject().apply {
           put("id", b.id); put("companyName", b.companyName); put("fullAddress", b.fullAddress)
@@ -257,6 +290,7 @@ class BdRepository(private val context: Context) {
           put("division", o.division); put("district", o.district); put("area", o.area)
           put("validFrom", o.validFrom); put("validUntil", o.validUntil); put("terms", o.terms)
           put("sourceName", o.sourceName); put("sourceLink", o.sourceLink)
+          put("facebookLink", o.facebookLink)
           put("verificationStatus", o.verificationStatus); put("offerStatus", o.offerStatus)
           put("duplicateHash", o.duplicateHash); put("lastVerifiedDate", o.lastVerifiedDate)
           put("createdBy", o.createdBy); put("createdAtMs", o.createdAtMs); put("updatedAtMs", o.updatedAtMs)

@@ -258,6 +258,16 @@ fun AdminDashboardScreen(
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
       )
     }
+    // Additive Module Entry: Universal Phone Book
+    item {
+      val phoneBook by viewModel.phoneBookData.collectAsState()
+      com.example.phonebook.PhoneBookEntryCard(
+        totalContacts = phoneBook.totalRows,
+        isMentor = false,
+        onClick = { onNavigate(Screen.PhoneBook) },
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+      )
+    }
     // 3D Banking Card Portfolio Deck
     item {
       com.example.ui.common.CardProductPortfolioStrip(

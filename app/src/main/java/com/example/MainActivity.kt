@@ -378,7 +378,7 @@ fun EblMainApp(viewModel: AppViewModel) {
   val configuration = LocalConfiguration.current
   val isWideScreen = configuration.screenWidthDp >= 600
 
-  val isBdModuleActive = currentScreen is Screen.BdBusinessAndOffers
+  val isBdModuleActive = currentScreen is Screen.BdBusinessAndOffers || currentScreen is Screen.PhoneBook
 
   Scaffold(
     modifier = Modifier.fillMaxSize().testTag("ebl_main_scaffold"),
@@ -615,6 +615,8 @@ fun EblMainApp(viewModel: AppViewModel) {
                 bannerPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
               },
               onOpenBdBusiness = { viewModel.navigateTo(Screen.BdBusinessAndOffers) },
+              onOpenPhoneBook = { viewModel.navigateTo(Screen.PhoneBook) },
+              phoneBookContactCount = viewModel.phoneBookData.collectAsState().value.totalRows,
               onRefresh = { viewModel.refreshData() }
             )
           }
@@ -797,6 +799,22 @@ fun EblMainApp(viewModel: AppViewModel) {
               displayName = user.name,
               isModuleAdmin = user.role == "ADMIN" || user.role == "MENTOR",
               onBackToHome = {
+                if (!viewModel.navigateBack()) {
+                  when (user.role) {
+                    "ADMIN" -> viewModel.navigateTo(Screen.AdminDashboard)
+                    "MENTOR" -> viewModel.navigateTo(Screen.MentorDashboard)
+                    else -> viewModel.navigateTo(Screen.RmDashboard)
+                  }
+                }
+              }
+            )
+          }
+
+          is Screen.PhoneBook -> {
+            com.example.phonebook.PhoneBookScreen(
+              viewModel = viewModel,
+              currentUser = user,
+              onNavigateBack = {
                 if (!viewModel.navigateBack()) {
                   when (user.role) {
                     "ADMIN" -> viewModel.navigateTo(Screen.AdminDashboard)

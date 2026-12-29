@@ -356,6 +356,19 @@ fun BdOfferDetailScreen(
               Text("Open Official Source Link")
             }
           }
+          if (offer.facebookLink.isNotBlank()) {
+            OutlinedButton(
+              onClick = {
+                val safe = if (offer.facebookLink.startsWith("http")) offer.facebookLink else "https://${offer.facebookLink}"
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safe))) }
+              },
+              modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+              Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text("Open Official Facebook Page")
+            }
+          }
         }
       }
     }
