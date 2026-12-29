@@ -3,7 +3,9 @@ package com.example.bdbusiness.ui
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -32,6 +34,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -41,12 +44,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.bdbusiness.data.BdLanguage
 import com.example.bdbusiness.data.BdLocationData
 import com.example.bdbusiness.i18n.BdStrings
 
@@ -256,6 +261,8 @@ fun BdOfferDetailScreen(
   onClose: () -> Unit
 ) {
   val context = LocalContext.current
+  val language by vm.language.collectAsState()
+  val isBn = language == BdLanguage.BN
   val offers by vm.offers.collectAsState()
   val savedOffers by vm.savedOffers.collectAsState()
   val offer = offers.find { it.id == offerId }
@@ -271,6 +278,10 @@ fun BdOfferDetailScreen(
   }
 
   val isSaved = savedOffers.any { it.offerId == offer.id }
+  val theme = bdBannerTheme(offer.bannerKey)
+  val displayTitle = if (isBn && offer.titleBn.isNotBlank()) offer.titleBn else offer.title
+  val displayDesc = if (isBn && offer.descriptionBn.isNotBlank()) offer.descriptionBn else offer.description
+  val displayTerms = if (isBn && offer.termsBn.isNotBlank()) offer.termsBn else offer.terms
 
   LazyColumn(
     modifier = Modifier.fillMaxSize().testTag("bd_offer_detail_screen"),
@@ -286,37 +297,92 @@ fun BdOfferDetailScreen(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
       ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            BdOfferStatusBadge(offer.offerStatus)
-            BdVerificationBadge(offer.verificationStatus, s)
-          }
-          Spacer(modifier = Modifier.height(8.dp))
-          Text(offer.title, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-          Text("${offer.merchantName}${if (offer.bankName.isNotBlank()) " • ${offer.bankName}" else ""}", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-          if (offer.description.isNotBlank()) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(offer.description, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
-          Spacer(modifier = Modifier.height(12.dp))
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(
-              onClick = { vm.toggleSaveOffer(offer) },
-              modifier = Modifier.weight(1f).height(48.dp)
-            ) {
-              Icon(if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(if (isSaved) s.saved else s.save, fontSize = 12.sp)
+        Column {
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .background(Brush.linearGradient(listOf(theme.startColor, theme.endColor)))
+              .padding(16.dp)
+          ) {
+            Icon(
+              imageVector = theme.icon,
+              contentDescription = null,
+              tint = Color.White.copy(alpha = 0.16f),
+              modifier = Modifier
+                .size(72.dp)
+                .align(Alignment.BottomEnd)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Surface(
+                  shape = RoundedCornerShape(6.dp),
+                  color = Color.White.copy(alpha = 0.92f)
+                ) {
+                  Text(
+                    text = offer.sourceStatus.uppercase(),
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = theme.startColor,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                  )
+                }
+                Surface(
+                  shape = RoundedCornerShape(6.dp),
+                  color = Color.Black.copy(alpha = 0.28f)
+                ) {
+                  Text(
+                    text = offer.offerStatus.replace("_", " ").uppercase(),
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                  )
+                }
+              }
+              Text(
+                text = displayTitle,
+                fontSize = 20.sp,
+                lineHeight = 25.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White
+              )
+              Text(
+                text = "${offer.merchantName}${if (offer.bankName.isNotBlank()) " • ${offer.bankName}" else ""}",
+                fontSize = 13.sp,
+                color = theme.accentColor,
+                fontWeight = FontWeight.SemiBold
+              )
             }
-            OutlinedButton(
-              onClick = {
-                onShare("${offer.title}\nMerchant: ${offer.merchantName}\nDiscount: ${offer.discountText}\nPromo: ${offer.promoCode}\nValid Until: ${offer.validUntil}\nSource: ${offer.sourceLink}")
-              },
-              modifier = Modifier.weight(1f).height(48.dp)
-            ) {
-              Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(s.share, fontSize = 12.sp)
+          }
+          Column(modifier = Modifier.padding(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              BdDealTypeBadge(offer.dealType, language)
+              BdVerificationBadge(offer.verificationStatus, s)
+            }
+            if (displayDesc.isNotBlank()) {
+              Spacer(modifier = Modifier.height(10.dp))
+              Text(displayDesc, fontSize = 13.sp, lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+              Button(
+                onClick = { vm.toggleSaveOffer(offer) },
+                modifier = Modifier.weight(1f).height(48.dp)
+              ) {
+                Icon(if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(if (isSaved) s.saved else s.save, fontSize = 12.sp)
+              }
+              OutlinedButton(
+                onClick = {
+                  onShare("$displayTitle\nMerchant: ${offer.merchantName}\nDeal: ${offer.discountText}\nPromo: ${offer.promoCode}\nValid Until: ${offer.validUntil}\nSource: ${offer.sourceLink}")
+                },
+                modifier = Modifier.weight(1f).height(48.dp)
+              ) {
+                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(s.share, fontSize = 12.sp)
+              }
             }
           }
         }
@@ -330,19 +396,21 @@ fun BdOfferDetailScreen(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text("Offer Details", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-          BdDetailRow("Offer Type", offer.offerType)
-          BdDetailRow("Category", offer.category)
-          BdDetailRow("Bank / Card", listOf(offer.bankName, offer.cardType).filter { it.isNotBlank() }.joinToString(" • "))
-          BdDetailRow("Discount", offer.discountText)
-          BdDetailRow("Cashback", if (offer.cashbackPercent > 0) "${offer.cashbackPercent}%" else "")
-          BdDetailRow("Promo Code", offer.promoCode)
-          BdDetailRow("Location", listOf(offer.area, offer.district, offer.division).filter { it.isNotBlank() }.joinToString(", "))
-          BdDetailRow("Valid From", offer.validFrom)
-          BdDetailRow("Valid Until", offer.validUntil)
-          BdDetailRow("Terms", offer.terms)
-          BdDetailRow("Source Name", offer.sourceName)
-          BdDetailRow("Last Verified", offer.lastVerifiedDate)
+          Text(if (isBn) "অফারের বিস্তারিত" else "Offer Details", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+          BdDetailRow(if (isBn) "ডিলের ধরন" else "Deal Type", dealTypeDisplayLabel(offer.dealType, language))
+          BdDetailRow(if (isBn) "অফার টাইপ" else "Offer Type", offer.offerType)
+          BdDetailRow(if (isBn) "ক্যাটাগরি" else "Category", offer.category)
+          BdDetailRow(if (isBn) "সোর্স স্ট্যাটাস" else "Source Status", offer.sourceStatus)
+          BdDetailRow(if (isBn) "ব্যাংক / কার্ড" else "Bank / Card", listOf(offer.bankName, offer.cardType).filter { it.isNotBlank() }.joinToString(" • "))
+          BdDetailRow(if (isBn) "ডিসকাউন্ট" else "Discount", if (offer.discountPercent > 0) "${offer.discountPercent}%" else offer.discountText)
+          BdDetailRow(if (isBn) "ক্যাশব্যাক" else "Cashback", if (offer.cashbackPercent > 0) "${offer.cashbackPercent}%" else "")
+          BdDetailRow(if (isBn) "প্রোমো কোড" else "Promo Code", offer.promoCode)
+          BdDetailRow(if (isBn) "অবস্থান" else "Location", listOf(offer.area, offer.district, offer.division).filter { it.isNotBlank() }.joinToString(", "))
+          BdDetailRow(if (isBn) "শুরু" else "Valid From", offer.validFrom)
+          BdDetailRow(if (isBn) "মেয়াদ" else "Valid Until", offer.validUntil)
+          BdDetailRow(if (isBn) "শর্তাবলি" else "Terms", displayTerms)
+          BdDetailRow(if (isBn) "সোর্সের নাম" else "Source Name", offer.sourceName)
+          BdDetailRow(if (isBn) "সর্বশেষ যাচাই" else "Last Verified", offer.lastVerifiedDate)
           if (offer.sourceLink.isNotBlank()) {
             OutlinedButton(
               onClick = {

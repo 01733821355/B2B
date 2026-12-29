@@ -1,0 +1,195 @@
+{
+  "entities": {
+    "Offer": {
+      "title": "Offer",
+      "description": "A promotional offer, discount, B1G1, bank card deal, cashback, or EMI campaign displayed in Offer World.",
+      "type": "object",
+      "properties": {
+        "titleEn": { "type": "string", "description": "Offer title in English (2-120 chars)." },
+        "titleBn": { "type": "string", "description": "Offer title in Bengali (0-160 chars)." },
+        "merchant": { "type": "string", "description": "Merchant, restaurant, bank, or store name." },
+        "descriptionEn": { "type": "string", "description": "Detailed summary in English." },
+        "descriptionBn": { "type": "string", "description": "Detailed summary in Bengali." },
+        "discountLabel": { "type": "string", "description": "Short highlight badge such as '50% OFF', 'B1G1', '৳1,500 Cashback'." },
+        "discountPercent": { "type": "integer", "description": "Numeric discount percentage for sorting (0-100)." },
+        "category": {
+          "type": "string",
+          "enum": ["RESTAURANT", "SHOPPING", "FASHION", "TRAVEL", "ONLINE", "BANKING", "CASHBACK_EMI"]
+        },
+        "dealType": {
+          "type": "string",
+          "enum": ["B1G1", "BANK_CARD", "CASHBACK", "EMI", "DISCOUNT", "ONLINE_DEAL"]
+        },
+        "bankName": { "type": "string", "description": "Optional partner bank or payment card name." },
+        "city": { "type": "string", "description": "City or region such as 'Dhaka', 'Chattogram', 'Sylhet', or 'Nationwide'." },
+        "area": { "type": "string", "description": "Optional neighborhood or mall area." },
+        "termsEn": { "type": "string", "description": "Terms and conditions in English." },
+        "termsBn": { "type": "string", "description": "Terms and conditions in Bengali." },
+        "promoCode": { "type": "string", "description": "Optional coupon or promo code." },
+        "sourceName": { "type": "string", "description": "Source attribution label." },
+        "sourceUrl": { "type": "string", "description": "HTTPS official source link or empty string." },
+        "sourceStatus": {
+          "type": "string",
+          "enum": ["DEMO", "FEED", "VERIFIED"]
+        },
+        "bannerKey": { "type": "string", "description": "Local bundled banner key: dining, banking, shopping, travel, or empty." },
+        "imageUrl": { "type": "string", "description": "Optional HTTPS image URL or small compressed data URI thumbnail (<= 150000 chars)." },
+        "expiresAtMillis": { "type": "integer", "description": "Expiry epoch timestamp in milliseconds." },
+        "featured": { "type": "boolean", "description": "True when highlighted on home dashboard." },
+        "trending": { "type": "boolean", "description": "True when shown in trending section." },
+        "active": { "type": "boolean", "description": "True when active and visible in public catalog." },
+        "createdBy": { "type": "string", "description": "UID of admin who created this offer." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client submits FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "titleEn", "merchant", "discountLabel", "discountPercent", "category",
+        "dealType", "city", "sourceName", "sourceStatus", "expiresAtMillis",
+        "featured", "trending", "active", "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "Banner": {
+      "title": "Banner",
+      "description": "Promotional banner item for the Home auto-sliding carousel.",
+      "type": "object",
+      "properties": {
+        "titleEn": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "subtitleEn": { "type": "string" },
+        "subtitleBn": { "type": "string" },
+        "badgeText": { "type": "string" },
+        "bannerKey": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "targetOfferId": { "type": "string" },
+        "targetCategory": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "sourceStatus": { "type": "string", "enum": ["DEMO", "FEED", "VERIFIED"] },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleEn", "subtitleEn", "badgeText", "sortOrder", "active", "sourceStatus", "createdBy", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "In-app deal alert notification broadcast by admins or feed sync.",
+      "type": "object",
+      "properties": {
+        "titleEn": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "bodyEn": { "type": "string" },
+        "bodyBn": { "type": "string" },
+        "offerId": { "type": "string" },
+        "category": { "type": "string" },
+        "sourceStatus": { "type": "string", "enum": ["DEMO", "FEED", "VERIFIED"] },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleEn", "bodyEn", "sourceStatus", "createdBy", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user preferences synced to Firestore under /users/{userId}.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "preferredCity": { "type": "string" },
+        "preferredLanguage": { "type": "string", "enum": ["en", "bn"] },
+        "notificationsEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "preferredCity", "preferredLanguage", "notificationsEnabled", "createdAt", "updatedAt"]
+    },
+    "SavedOffer": {
+      "title": "SavedOffer",
+      "description": "Cloud-synced favorite offer reference stored under /users/{userId}/saved_offers/{offerId}.",
+      "type": "object",
+      "properties": {
+        "offerId": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "merchant": { "type": "string" },
+        "discountLabel": { "type": "string" },
+        "category": { "type": "string" },
+        "sourceStatus": { "type": "string", "enum": ["DEMO", "FEED", "VERIFIED"] },
+        "savedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["offerId", "titleEn", "merchant", "discountLabel", "category", "sourceStatus", "savedAt"]
+    },
+    "FeedSource": {
+      "title": "FeedSource",
+      "description": "Admin-managed permitted official JSON/RSS offer feed endpoint.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "url": { "type": "string" },
+        "format": { "type": "string", "enum": ["RSS", "JSON"] },
+        "defaultCategory": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "lastSyncedAtMillis": { "type": "integer" },
+        "lastCount": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "url", "format", "defaultCategory", "enabled", "lastSyncedAtMillis", "lastCount", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ReadNotification": {
+      "title": "ReadNotification",
+      "description": "Marks a notification ID as read by a specific user.",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string" },
+        "readAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notificationId", "readAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-managed allowlist record granting admin privileges.",
+      "type": "object",
+      "properties": {
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["grantedAt"]
+    }
+  },
+  "firestore": {
+    "/offers/{offerId}": {
+      "schema": { "$ref": "#/entities/Offer" },
+      "description": "Shared promotional offers catalog readable by signed-in users and writable strictly by verified admins."
+    },
+    "/banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/Banner" },
+      "description": "Home carousel promotional banners managed strictly by admins."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Shared deal alert notifications feed managed strictly by admins."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user preferences isolated to owner or admin."
+    },
+    "/users/{userId}/saved_offers/{offerId}": {
+      "schema": { "$ref": "#/entities/SavedOffer" },
+      "description": "User's cloud-synchronized saved/favorite offers."
+    },
+    "/users/{userId}/read_notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/ReadNotification" },
+      "description": "User's read notification receipts."
+    },
+    "/feed_sources/{sourceId}": {
+      "schema": { "$ref": "#/entities/FeedSource" },
+      "description": "Admin-only permitted official RSS/JSON feed configurations."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Console-managed admin role records; clients may read only their own document."
+    }
+  }
+}

@@ -21,13 +21,25 @@ object BdConstants {
     "Lifestyle", "Electronics", "Other"
   )
 
+  val DEAL_TYPES = listOf(
+    "ALL", "B1G1", "BANK_CARD", "CASHBACK", "EMI", "DISCOUNT", "ONLINE_DEAL"
+  )
+
   val VERIFICATION_STATUSES = listOf("VERIFIED", "PENDING", "UNVERIFIED", "REJECTED")
+  val SOURCE_STATUSES = listOf("VERIFIED", "FEED", "PENDING", "DEMO")
   val OFFER_STATUSES = listOf("ACTIVE", "EXPIRING_SOON", "EXPIRED", "ARCHIVED")
   val REPORT_REASONS = listOf(
     "INCORRECT_INFO", "EXPIRED", "DUPLICATE", "CLOSED_BUSINESS", "SUSPICIOUS", "OTHER"
   )
   val SOURCE_TYPES = listOf("OFFICIAL_API", "RSS_FEED", "PUBLIC_JSON", "MANUAL")
   val RADIUS_OPTIONS_KM = listOf(1, 5, 10, 25, 50)
+}
+
+enum class OfferSortOption {
+  FEATURED,
+  HIGHEST_DISCOUNT,
+  EXPIRING_SOON,
+  A_TO_Z
 }
 
 data class BdBusiness(
@@ -64,13 +76,17 @@ data class BdBusiness(
 data class BdOffer(
   val id: String = "",
   val title: String = "",
+  val titleBn: String = "",
   val description: String = "",
+  val descriptionBn: String = "",
   val merchantName: String = "",
   val bankName: String = "",
   val cardType: String = "",
   val offerType: String = "Other",
+  val dealType: String = "ONLINE_DEAL",
   val category: String = "Other",
   val discountText: String = "",
+  val discountPercent: Int = 0,
   val cashbackPercent: Double = 0.0,
   val promoCode: String = "",
   val division: String = "",
@@ -78,10 +94,16 @@ data class BdOffer(
   val area: String = "",
   val validFrom: String = "",
   val validUntil: String = "",
+  val expiresAtMillis: Long = 0L,
   val terms: String = "",
+  val termsBn: String = "",
   val sourceName: String = "",
   val sourceLink: String = "",
   val facebookLink: String = "",
+  val sourceStatus: String = "PENDING",
+  val bannerKey: String = "",
+  val featured: Boolean = false,
+  val trending: Boolean = false,
   val verificationStatus: String = "UNVERIFIED",
   val offerStatus: String = "ACTIVE",
   val duplicateHash: String = "",

@@ -18,6 +18,7 @@ import com.example.bdbusiness.data.BdTab
 import com.example.bdbusiness.data.BdUiDetail
 import com.example.bdbusiness.data.BdUserReport
 import com.example.bdbusiness.data.BusinessSortOption
+import com.example.bdbusiness.data.OfferSortOption
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -78,6 +79,8 @@ class BdBusinessViewModel(
   val offerQuery = MutableStateFlow("")
   val offerQuickFilter = MutableStateFlow("All")
   val offerTypeFilter = MutableStateFlow("ALL")
+  val offerDealTypeFilter = MutableStateFlow("ALL")
+  val offerSortOption = MutableStateFlow(OfferSortOption.FEATURED)
   val offerDistrictFilter = MutableStateFlow("ALL")
   val offerBankFilter = MutableStateFlow("")
   val offerMinCashback = MutableStateFlow(0.0)
@@ -168,18 +171,38 @@ class BdBusinessViewModel(
     }
   }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+  val featuredOffers: StateFlow<List<BdOffer>> = offers
+    .map { list ->
+      list.filter { it.featured && it.offerStatus != "EXPIRED" && it.offerStatus != "ARCHIVED" }
+        .take(8)
+    }
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+  val trendingOffers: StateFlow<List<BdOffer>> = offers
+    .map { list ->
+      list.filter { it.trending && it.offerStatus != "EXPIRED" && it.offerStatus != "ARCHIVED" }
+        .take(12)
+    }
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
   val filteredOffers: StateFlow<List<BdOffer>> = combine(
     offers, offerQuery, offerQuickFilter, offerTypeFilter, offerDistrictFilter
   ) { list, q, quick, type, dist ->
     list.filter { o ->
       val matchQ = q.isBlank() ||
         o.title.contains(q, true) ||
+        o.titleBn.contains(q, true) ||
+        o.description.contains(q, true) ||
+        o.descriptionBn.contains(q, true) ||
         o.merchantName.contains(q, true) ||
         o.bankName.contains(q, true) ||
         o.cardType.contains(q, true) ||
         o.promoCode.contains(q, true) ||
         o.area.contains(q, true) ||
-        o.district.contains(q, true)
+        o.district.contains(q, true) ||
+        o.category.contains(q, true) ||
+        o.offerType.contains(q, true) ||
+        o.dealType.contains(q, true)
       val matchQuick = when (quick) {
         "All" -> true
         "Active" -> o.offerStatus == "ACTIVE" || o.offerStatus == "EXPIRING_SOON"
@@ -197,13 +220,34 @@ class BdBusinessViewModel(
       matchQ && matchQuick && matchType && matchDist
     }
   }.combine(
-    combine(offerBankFilter, offerMinCashback, offerIncludeExpired) { b, c, exp -> Triple(b, c, exp) }
-  ) { preFiltered, (bank, minCb, includeExpired) ->
-    preFiltered.filter { o ->
-      val matchBank = bank.isBlank() || o.bankName.contains(bank, true)
-      val matchCb = minCb <= 0.0 || o.cashbackPercent >= minCb
-      val matchExp = includeExpired || (o.offerStatus != "EXPIRED" && o.offerStatus != "ARCHIVED")
-      matchBank && matchCb && matchExp
+    combine(offerBankFilter, offerMinCashback, offerIncludeExpired, offerDealTypeFilter, offerSortOption) { b, c, exp, deal, sort ->
+      OfferExtraFilter(b, c, exp, deal, sort)
+    }
+  ) { preFiltered, extra ->
+    val filtered = preFiltered.filter { o ->
+      val matchBank = extra.bank.isBlank() || o.bankName.contains(extra.bank, true)
+      val matchCb = extra.minCb <= 0.0 || o.cashbackPercent >= extra.minCb
+      val matchExp = extra.includeExpired || (o.offerStatus != "EXPIRED" && o.offerStatus != "ARCHIVED")
+      val matchDeal = extra.dealType == "ALL" || o.dealType.equals(extra.dealType, true)
+      matchBank && matchCb && matchExp && matchDeal
+    }
+    when (extra.sort) {
+      OfferSortOption.FEATURED -> filtered.sortedWith(
+        compareByDescending<BdOffer> { it.featured }
+          .thenByDescending { it.trending }
+          .thenByDescending { it.updatedAtMs }
+      )
+      OfferSortOption.HIGHEST_DISCOUNT -> filtered.sortedWith(
+        compareByDescending<BdOffer> { it.discountPercent }
+          .thenByDescending { it.cashbackPercent }
+          .thenByDescending { it.featured }
+      )
+      OfferSortOption.EXPIRING_SOON -> filtered.sortedWith(
+        compareBy<BdOffer> { if (it.offerStatus == "EXPIRING_SOON") 0 else 1 }
+          .thenBy { if (it.expiresAtMillis > 0L) it.expiresAtMillis else Long.MAX_VALUE }
+          .thenBy { it.validUntil.ifBlank { "9999-99-99" } }
+      )
+      OfferSortOption.A_TO_Z -> filtered.sortedBy { it.title.lowercase() }
     }
   }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -256,6 +300,8 @@ class BdBusinessViewModel(
     offerQuery.value = ""
     offerQuickFilter.value = "All"
     offerTypeFilter.value = "ALL"
+    offerDealTypeFilter.value = "ALL"
+    offerSortOption.value = OfferSortOption.FEATURED
     offerDistrictFilter.value = "ALL"
     offerBankFilter.value = ""
     offerMinCashback.value = 0.0
@@ -396,7 +442,7 @@ class BdBusinessViewModel(
     viewModelScope.launch {
       _toast.tryEmit("Syncing ${source.name}...")
       repository.syncPublicJsonSource(userCode, userDisplayLabel, source)
-        .onSuccess { count -> _toast.tryEmit("Sync complete: $count new offer(s) added as Unverified.") }
+        .onSuccess { count -> _toast.tryEmit("Sync complete: $count new FEED offer(s) added.") }
         .onFailure { _toast.tryEmit("Sync failed: ${it.message}") }
     }
   }
@@ -406,5 +452,13 @@ class BdBusinessViewModel(
     val radiusKm: Int?,
     val sort: BusinessSortOption,
     val loc: Pair<Double, Double>?
+  )
+
+  private data class OfferExtraFilter(
+    val bank: String,
+    val minCb: Double,
+    val includeExpired: Boolean,
+    val dealType: String,
+    val sort: OfferSortOption
   )
 }

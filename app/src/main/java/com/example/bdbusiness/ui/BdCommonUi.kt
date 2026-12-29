@@ -13,11 +13,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.RssFeed
+import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -45,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.bdbusiness.data.BdConstants
+import com.example.bdbusiness.data.BdLanguage
 import com.example.bdbusiness.i18n.BdStrings
 
 @Composable
@@ -214,6 +220,111 @@ fun BdReportIssueDialog(
     dismissButton = {
       TextButton(onClick = onDismiss) { Text("Cancel") }
     }
+  )
+}
+
+@Composable
+fun BdSourceStatusBadge(sourceStatus: String, modifier: Modifier = Modifier) {
+  val (color, label, icon) = when (sourceStatus.uppercase()) {
+    "VERIFIED" -> Triple(Color(0xFF065F46), "VERIFIED", Icons.Default.CheckCircle)
+    "FEED" -> Triple(Color(0xFF1D4ED8), "FEED", Icons.Default.RssFeed)
+    "DEMO" -> Triple(Color(0xFF7C3AED), "DEMO", Icons.Default.Info)
+    else -> Triple(Color(0xFF92400E), "PENDING", Icons.Default.HourglassEmpty)
+  }
+  Surface(
+    modifier = modifier,
+    shape = RoundedCornerShape(8.dp),
+    color = color.copy(alpha = 0.14f),
+    border = BorderStroke(1.dp, color.copy(alpha = 0.45f))
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+      Icon(icon, contentDescription = label, tint = color, modifier = Modifier.size(11.dp))
+      Text(label, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold, color = color)
+    }
+  }
+}
+
+fun dealTypeDisplayLabel(dealType: String, language: BdLanguage): String = when (dealType.uppercase()) {
+  "ALL" -> if (language == BdLanguage.BN) "সব ডিল" else "All Deals"
+  "B1G1" -> if (language == BdLanguage.BN) "১+১ ফ্রি" else "B1G1"
+  "BANK_CARD" -> if (language == BdLanguage.BN) "ব্যাংক কার্ড" else "Bank Card"
+  "CASHBACK" -> if (language == BdLanguage.BN) "ক্যাশব্যাক" else "Cashback"
+  "EMI" -> if (language == BdLanguage.BN) "০% ইএমআই" else "0% EMI"
+  "DISCOUNT" -> if (language == BdLanguage.BN) "ডিসকাউন্ট" else "Discount"
+  else -> if (language == BdLanguage.BN) "অনলাইন ডিল" else "Online Deal"
+}
+
+@Composable
+fun BdDealTypeBadge(dealType: String, language: BdLanguage, modifier: Modifier = Modifier) {
+  val color = when (dealType.uppercase()) {
+    "B1G1" -> Color(0xFFBE123C)
+    "BANK_CARD" -> Color(0xFF1E40AF)
+    "CASHBACK" -> Color(0xFF047857)
+    "EMI" -> Color(0xFF6D28D9)
+    "DISCOUNT" -> Color(0xFFB45309)
+    else -> Color(0xFF0F766E)
+  }
+  Surface(
+    modifier = modifier,
+    shape = RoundedCornerShape(7.dp),
+    color = color.copy(alpha = 0.13f),
+    border = BorderStroke(1.dp, color.copy(alpha = 0.35f))
+  ) {
+    Text(
+      text = dealTypeDisplayLabel(dealType, language),
+      fontSize = 10.sp,
+      fontWeight = FontWeight.Bold,
+      color = color,
+      modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+    )
+  }
+}
+
+data class BdBannerTheme(
+  val startColor: Color,
+  val endColor: Color,
+  val accentColor: Color,
+  val icon: ImageVector,
+  val labelEn: String,
+  val labelBn: String
+)
+
+fun bdBannerTheme(bannerKey: String): BdBannerTheme = when (bannerKey.lowercase()) {
+  "dining" -> BdBannerTheme(
+    startColor = Color(0xFF881337),
+    endColor = Color(0xFFD97706),
+    accentColor = Color(0xFFFEF3C7),
+    icon = Icons.Default.Restaurant,
+    labelEn = "Dining & Buffet",
+    labelBn = "ডাইনিং ও বুফে"
+  )
+  "banking" -> BdBannerTheme(
+    startColor = Color(0xFF064E3B),
+    endColor = Color(0xFF0F766E),
+    accentColor = Color(0xFFD1FAE5),
+    icon = Icons.Default.AccountBalance,
+    labelEn = "Bank & MFS",
+    labelBn = "ব্যাংক ও এমএফএস"
+  )
+  "travel" -> BdBannerTheme(
+    startColor = Color(0xFF0C4A6E),
+    endColor = Color(0xFF0284C7),
+    accentColor = Color(0xFFE0F2FE),
+    icon = Icons.Default.FlightTakeoff,
+    labelEn = "Hotels & Flights",
+    labelBn = "হোটেল ও ফ্লাইট"
+  )
+  else -> BdBannerTheme(
+    startColor = Color(0xFF312E81),
+    endColor = Color(0xFF0F766E),
+    accentColor = Color(0xFFE0E7FF),
+    icon = Icons.Default.ShoppingBag,
+    labelEn = "Shopping & Tech",
+    labelBn = "শপিং ও টেক"
   )
 }
 

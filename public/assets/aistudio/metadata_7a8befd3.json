@@ -1,0 +1,6 @@
+{
+  "name": "Offer World",
+  "description": "Discover trending offers, Buy 1 Get 1 deals, bank and card discounts, cashback, EMI campaigns, and local savings in English and Bengali.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

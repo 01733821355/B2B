@@ -3,10 +3,10 @@ package com.example.bdbusiness.data
 /**
  * Verified Bangladesh corporate, bank, MFS, hotel, resort, restaurant,
  * shopping mall, chain shop, electronics & airline directory.
- * SEED_VERSION = 2 merges all new entries into existing local stores safely.
+ * SEED_VERSION = 3 merges all new entries & backfills Offer World metadata safely.
  */
 object BdSeedData {
-  const val SEED_VERSION = 2
+  const val SEED_VERSION = 3
 
   private fun biz(
     id: String,

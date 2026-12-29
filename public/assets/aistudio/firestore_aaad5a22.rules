@@ -1,0 +1,387 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email_verified == true &&
+         request.auth.token.email == 'arshakil47@gmail.com')
+      );
+    }
+
+    function isValidCategory(value) {
+      return value in [
+        'RESTAURANT', 'SHOPPING', 'FASHION', 'TRAVEL',
+        'ONLINE', 'BANKING', 'CASHBACK_EMI'
+      ];
+    }
+
+    function isValidDealType(value) {
+      return value in [
+        'B1G1', 'BANK_CARD', 'CASHBACK', 'EMI', 'DISCOUNT', 'ONLINE_DEAL'
+      ];
+    }
+
+    function isValidSourceStatus(value) {
+      return value in ['DEMO', 'FEED', 'VERIFIED'];
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+    function isValidOffer(data) {
+      return data.titleEn is string && data.titleEn.size() >= 2 && data.titleEn.size() <= 120 &&
+             isOptionalString(data, 'titleBn', 160) &&
+             data.merchant is string && data.merchant.size() >= 1 && data.merchant.size() <= 80 &&
+             isOptionalString(data, 'descriptionEn', 1000) &&
+             isOptionalString(data, 'descriptionBn', 1200) &&
+             data.discountLabel is string && data.discountLabel.size() >= 1 && data.discountLabel.size() <= 40 &&
+             data.discountPercent is int && data.discountPercent >= 0 && data.discountPercent <= 100 &&
+             isValidCategory(data.category) &&
+             isValidDealType(data.dealType) &&
+             isOptionalString(data, 'bankName', 80) &&
+             data.city is string && data.city.size() >= 1 && data.city.size() <= 60 &&
+             isOptionalString(data, 'area', 80) &&
+             isOptionalString(data, 'termsEn', 1500) &&
+             isOptionalString(data, 'termsBn', 1800) &&
+             isOptionalString(data, 'promoCode', 40) &&
+             data.sourceName is string && data.sourceName.size() >= 1 && data.sourceName.size() <= 80 &&
+             isOptionalString(data, 'sourceUrl', 500) &&
+             isValidSourceStatus(data.sourceStatus) &&
+             isOptionalString(data, 'bannerKey', 40) &&
+             isOptionalString(data, 'imageUrl', 200000) &&
+             data.expiresAtMillis is int && data.expiresAtMillis > 0 &&
+             data.featured is bool &&
+             data.trending is bool &&
+             data.active is bool &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBanner(data) {
+      return data.titleEn is string && data.titleEn.size() >= 2 && data.titleEn.size() <= 80 &&
+             isOptionalString(data, 'titleBn', 120) &&
+             data.subtitleEn is string && data.subtitleEn.size() >= 1 && data.subtitleEn.size() <= 140 &&
+             isOptionalString(data, 'subtitleBn', 180) &&
+             data.badgeText is string && data.badgeText.size() >= 1 && data.badgeText.size() <= 30 &&
+             isOptionalString(data, 'bannerKey', 40) &&
+             isOptionalString(data, 'imageUrl', 200000) &&
+             isOptionalString(data, 'targetOfferId', 128) &&
+             isOptionalString(data, 'targetCategory', 40) &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 100 &&
+             data.active is bool &&
+             isValidSourceStatus(data.sourceStatus) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidNotification(data) {
+      return data.titleEn is string && data.titleEn.size() >= 2 && data.titleEn.size() <= 100 &&
+             isOptionalString(data, 'titleBn', 140) &&
+             data.bodyEn is string && data.bodyEn.size() >= 1 && data.bodyEn.size() <= 400 &&
+             isOptionalString(data, 'bodyBn', 500) &&
+             isOptionalString(data, 'offerId', 128) &&
+             isOptionalString(data, 'category', 40) &&
+             isValidSourceStatus(data.sourceStatus) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             isOptionalString(data, 'email', 160) &&
+             data.preferredCity is string && data.preferredCity.size() >= 1 && data.preferredCity.size() <= 60 &&
+             data.preferredLanguage in ['en', 'bn'] &&
+             data.notificationsEnabled is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSavedOffer(data) {
+      return data.offerId is string && isValidId(data.offerId) &&
+             data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 120 &&
+             isOptionalString(data, 'titleBn', 160) &&
+             data.merchant is string && data.merchant.size() >= 1 && data.merchant.size() <= 80 &&
+             data.discountLabel is string && data.discountLabel.size() >= 1 && data.discountLabel.size() <= 40 &&
+             isValidCategory(data.category) &&
+             isValidSourceStatus(data.sourceStatus) &&
+             data.savedAt is timestamp && data.savedAt <= request.time;
+    }
+
+    function isValidReadNotification(data) {
+      return data.notificationId is string && isValidId(data.notificationId) &&
+             data.readAt is timestamp && data.readAt <= request.time;
+    }
+
+    function isValidFeedSource(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.url is string && data.url.size() >= 8 && data.url.size() <= 500 &&
+             data.url.matches('^https://.+') &&
+             data.format in ['RSS', 'JSON'] &&
+             isValidCategory(data.defaultCategory) &&
+             data.enabled is bool &&
+             data.lastSyncedAtMillis is int && data.lastSyncedAtMillis >= 0 &&
+             data.lastCount is int && data.lastCount >= 0 && data.lastCount <= 1000 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- COLLECTIONS ---
+
+    // Shared offers catalog (no PII). Readable by authenticated users, writable strictly by admins.
+    match /offers/{offerId} {
+      allow get: if isSignedIn() && isValidId(offerId);
+      allow list: if isSignedIn();
+
+      allow create: if isAdmin() &&
+                       isValidId(offerId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'titleEn', 'merchant', 'discountLabel', 'discountPercent',
+                         'category', 'dealType', 'city', 'sourceName', 'sourceStatus',
+                         'expiresAtMillis', 'featured', 'trending', 'active',
+                         'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'titleEn', 'titleBn', 'merchant', 'descriptionEn', 'descriptionBn',
+                         'discountLabel', 'discountPercent', 'category', 'dealType',
+                         'bankName', 'city', 'area', 'termsEn', 'termsBn', 'promoCode',
+                         'sourceName', 'sourceUrl', 'sourceStatus', 'bannerKey', 'imageUrl',
+                         'expiresAtMillis', 'featured', 'trending', 'active',
+                         'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidOffer(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(offerId) &&
+                       isValidOffer(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'titleEn', 'titleBn', 'merchant', 'descriptionEn', 'descriptionBn',
+                         'discountLabel', 'discountPercent', 'category', 'dealType',
+                         'bankName', 'city', 'area', 'termsEn', 'termsBn', 'promoCode',
+                         'sourceName', 'sourceUrl', 'sourceStatus', 'bannerKey', 'imageUrl',
+                         'expiresAtMillis', 'featured', 'trending', 'active', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(offerId);
+    }
+
+    // Shared carousel banners (no PII). Managed strictly by admins.
+    match /banners/{bannerId} {
+      allow get: if isSignedIn() && isValidId(bannerId);
+      allow list: if isSignedIn();
+
+      allow create: if isAdmin() &&
+                       isValidId(bannerId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'titleEn', 'subtitleEn', 'badgeText', 'sortOrder',
+                         'active', 'sourceStatus', 'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'titleEn', 'titleBn', 'subtitleEn', 'subtitleBn', 'badgeText',
+                         'bannerKey', 'imageUrl', 'targetOfferId', 'targetCategory',
+                         'sortOrder', 'active', 'sourceStatus', 'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidBanner(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(bannerId) &&
+                       isValidBanner(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'titleEn', 'titleBn', 'subtitleEn', 'subtitleBn', 'badgeText',
+                         'bannerKey', 'imageUrl', 'targetOfferId', 'targetCategory',
+                         'sortOrder', 'active', 'sourceStatus', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(bannerId);
+    }
+
+    // Shared deal notifications feed (no PII). Managed strictly by admins.
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId);
+      allow list: if isSignedIn();
+
+      allow create: if isAdmin() &&
+                       isValidId(notificationId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'titleEn', 'bodyEn', 'sourceStatus', 'createdBy', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'titleEn', 'titleBn', 'bodyEn', 'bodyBn', 'offerId',
+                         'category', 'sourceStatus', 'createdBy', 'createdAt'
+                       ]) &&
+                       isValidNotification(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(notificationId) &&
+                       isValidNotification(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'titleEn', 'titleBn', 'bodyEn', 'bodyBn', 'offerId',
+                         'category', 'sourceStatus'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    // Private user profiles (PII strictly isolated to owner or admin).
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'preferredCity',
+                         'preferredLanguage', 'notificationsEnabled', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'preferredCity',
+                         'preferredLanguage', 'notificationsEnabled', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'email', 'preferredCity',
+                         'preferredLanguage', 'notificationsEnabled', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Owner-isolated saved/favorite offers subcollection
+      match /saved_offers/{offerId} {
+        allow get: if isOwner(userId) && isValidId(offerId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(offerId) &&
+                         incoming().offerId == offerId &&
+                         incoming().keys().hasAll([
+                           'offerId', 'titleEn', 'merchant', 'discountLabel',
+                           'category', 'sourceStatus', 'savedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'offerId', 'titleEn', 'titleBn', 'merchant',
+                           'discountLabel', 'category', 'sourceStatus', 'savedAt'
+                         ]) &&
+                         isValidSavedOffer(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(offerId) &&
+                         isValidSavedOffer(incoming()) &&
+                         incoming().offerId == existing().offerId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'titleEn', 'titleBn', 'merchant', 'discountLabel',
+                           'category', 'sourceStatus', 'savedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(offerId);
+      }
+
+      // Owner-isolated notification read receipts
+      match /read_notifications/{notificationId} {
+        allow get: if isOwner(userId) && isValidId(notificationId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(notificationId) &&
+                         incoming().notificationId == notificationId &&
+                         incoming().keys().hasAll(['notificationId', 'readAt']) &&
+                         incoming().keys().hasOnly(['notificationId', 'readAt']) &&
+                         isValidReadNotification(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(notificationId) &&
+                         isValidReadNotification(incoming()) &&
+                         incoming().notificationId == existing().notificationId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['readAt']);
+
+        allow delete: if isOwner(userId) && isValidId(notificationId);
+      }
+    }
+
+    // Admin-only permitted feed source configs
+    match /feed_sources/{sourceId} {
+      allow get: if isAdmin() && isValidId(sourceId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(sourceId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'name', 'url', 'format', 'defaultCategory', 'enabled',
+                         'lastSyncedAtMillis', 'lastCount', 'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'name', 'url', 'format', 'defaultCategory', 'enabled',
+                         'lastSyncedAtMillis', 'lastCount', 'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidFeedSource(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(sourceId) &&
+                       isValidFeedSource(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'url', 'format', 'defaultCategory', 'enabled',
+                         'lastSyncedAtMillis', 'lastCount', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(sourceId);
+    }
+
+    // Admin role records: read own status only, strictly console-managed (no client writes)
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && request.auth.uid == adminUid;
+      allow list: if false;
+      allow write: if false;
+    }
+  }
+}

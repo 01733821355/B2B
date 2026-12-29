@@ -10,12 +10,15 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import android.util.Xml
 import java.io.File
+import java.io.StringReader
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import org.xmlpull.v1.XmlPullParser
 
 /**
  * Fully local, isolated repository for BD Business & Offers.
@@ -76,12 +79,31 @@ class BdRepository(private val context: Context) {
     val seedOff = BdSeedData.initialOffers(now)
     val seedSrc = BdSeedData.initialSources(now)
 
+    val seedOffById = seedOff.associateBy { it.id }
+    val updatedExistingOffers = _offers.value.map { existing ->
+      val seed = seedOffById[existing.id]
+      if (seed != null && existing.createdBy == "public_directory") {
+        existing.copy(
+          titleBn = existing.titleBn.ifBlank { seed.titleBn },
+          descriptionBn = existing.descriptionBn.ifBlank { seed.descriptionBn },
+          termsBn = existing.termsBn.ifBlank { seed.termsBn },
+          dealType = if (existing.dealType.isBlank() || existing.dealType == "ONLINE_DEAL") seed.dealType else existing.dealType,
+          bannerKey = existing.bannerKey.ifBlank { seed.bannerKey },
+          sourceStatus = existing.sourceStatus.ifBlank { seed.sourceStatus },
+          featured = existing.featured || seed.featured,
+          trending = existing.trending || seed.trending
+        )
+      } else {
+        existing
+      }
+    }
+
     val existingBizIds = _businesses.value.map { it.id }.toSet()
-    val existingOffIds = _offers.value.map { it.id }.toSet()
+    val existingOffIds = updatedExistingOffers.map { it.id }.toSet()
     val existingSrcIds = _sources.value.map { it.id }.toSet()
 
     _businesses.value = _businesses.value + seedBiz.filterNot { it.id in existingBizIds }
-    _offers.value = _offers.value + seedOff.filterNot { it.id in existingOffIds }
+    _offers.value = updatedExistingOffers + seedOff.filterNot { it.id in existingOffIds }
     _sources.value = _sources.value + seedSrc.filterNot { it.id in existingSrcIds }
     seedVersion = BdSeedData.SEED_VERSION
     persistToDisk()
@@ -138,13 +160,17 @@ class BdRepository(private val context: Context) {
           BdOffer(
             id = o.optString("id"),
             title = o.optString("title"),
+            titleBn = o.optString("titleBn"),
             description = o.optString("description"),
+            descriptionBn = o.optString("descriptionBn"),
             merchantName = o.optString("merchantName"),
             bankName = o.optString("bankName"),
             cardType = o.optString("cardType"),
             offerType = o.optString("offerType", "Other"),
+            dealType = o.optString("dealType", "ONLINE_DEAL"),
             category = o.optString("category", "Other"),
             discountText = o.optString("discountText"),
+            discountPercent = o.optInt("discountPercent", 0),
             cashbackPercent = o.optDouble("cashbackPercent", 0.0),
             promoCode = o.optString("promoCode"),
             division = o.optString("division"),
@@ -152,10 +178,16 @@ class BdRepository(private val context: Context) {
             area = o.optString("area"),
             validFrom = o.optString("validFrom"),
             validUntil = o.optString("validUntil"),
+            expiresAtMillis = o.optLong("expiresAtMillis", 0L),
             terms = o.optString("terms"),
+            termsBn = o.optString("termsBn"),
             sourceName = o.optString("sourceName"),
             sourceLink = o.optString("sourceLink"),
             facebookLink = o.optString("facebookLink"),
+            sourceStatus = o.optString("sourceStatus", "PENDING"),
+            bannerKey = o.optString("bannerKey"),
+            featured = o.optBoolean("featured", false),
+            trending = o.optBoolean("trending", false),
             verificationStatus = o.optString("verificationStatus", "UNVERIFIED"),
             offerStatus = o.optString("offerStatus", "ACTIVE"),
             duplicateHash = o.optString("duplicateHash"),
@@ -283,14 +315,19 @@ class BdRepository(private val context: Context) {
       })
       root.put("offers", _offers.value.toJsonArray { o ->
         JSONObject().apply {
-          put("id", o.id); put("title", o.title); put("description", o.description)
+          put("id", o.id); put("title", o.title); put("titleBn", o.titleBn)
+          put("description", o.description); put("descriptionBn", o.descriptionBn)
           put("merchantName", o.merchantName); put("bankName", o.bankName); put("cardType", o.cardType)
-          put("offerType", o.offerType); put("category", o.category); put("discountText", o.discountText)
+          put("offerType", o.offerType); put("dealType", o.dealType); put("category", o.category)
+          put("discountText", o.discountText); put("discountPercent", o.discountPercent)
           put("cashbackPercent", o.cashbackPercent); put("promoCode", o.promoCode)
           put("division", o.division); put("district", o.district); put("area", o.area)
-          put("validFrom", o.validFrom); put("validUntil", o.validUntil); put("terms", o.terms)
+          put("validFrom", o.validFrom); put("validUntil", o.validUntil)
+          put("expiresAtMillis", o.expiresAtMillis)
+          put("terms", o.terms); put("termsBn", o.termsBn)
           put("sourceName", o.sourceName); put("sourceLink", o.sourceLink)
-          put("facebookLink", o.facebookLink)
+          put("facebookLink", o.facebookLink); put("sourceStatus", o.sourceStatus)
+          put("bannerKey", o.bannerKey); put("featured", o.featured); put("trending", o.trending)
           put("verificationStatus", o.verificationStatus); put("offerStatus", o.offerStatus)
           put("duplicateHash", o.duplicateHash); put("lastVerifiedDate", o.lastVerifiedDate)
           put("createdBy", o.createdBy); put("createdAtMs", o.createdAtMs); put("updatedAtMs", o.updatedAtMs)
@@ -573,7 +610,8 @@ class BdRepository(private val context: Context) {
   }
 
   /**
-   * Fetches an authorized HTTPS public JSON feed and imports new unique offers as UNVERIFIED.
+   * Fetches an authorized HTTPS JSON or RSS/Atom XML feed and imports new unique offers
+   * honestly labeled as sourceStatus = FEED and verificationStatus = UNVERIFIED.
    */
   suspend fun syncPublicJsonSource(uid: String, label: String, source: BdDataSource): Result<Int> =
     withContext(Dispatchers.IO) {
@@ -591,42 +629,18 @@ class BdRepository(private val context: Context) {
           if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
           resp.body?.string().orEmpty()
         }
-        val arr = parseOffersJsonArray(bodyStr)
+        val trimmed = bodyStr.trim()
+        val isXml = source.sourceType.equals("RSS_FEED", ignoreCase = true) ||
+          trimmed.startsWith("<?xml") || trimmed.startsWith("<rss") || trimmed.startsWith("<feed")
         val existingHashes = _offers.value.map { it.duplicateHash.ifBlank { it.computeDuplicateHash() } }.toMutableSet()
-        val newOffers = mutableListOf<BdOffer>()
         val nowMs = System.currentTimeMillis()
-        for (i in 0 until minOf(arr.length(), 50)) {
-          val obj = arr.optJSONObject(i) ?: continue
-          val title = obj.optString("title").trim()
-          val merchant = obj.optString("merchantName", obj.optString("merchant")).trim()
-          if (title.isBlank() || merchant.isBlank()) continue
-          val off = BdOffer(
-            id = newId(),
-            title = title,
-            description = obj.optString("description"),
-            merchantName = merchant,
-            bankName = obj.optString("bankName", obj.optString("bank")),
-            cardType = obj.optString("cardType"),
-            offerType = obj.optString("offerType", "Other"),
-            category = obj.optString("category", source.category.ifBlank { "Other" }),
-            discountText = obj.optString("discountText", obj.optString("discount")),
-            cashbackPercent = obj.optDouble("cashbackPercent", 0.0).takeIf { !it.isNaN() } ?: 0.0,
-            promoCode = obj.optString("promoCode"),
-            division = obj.optString("division", "Dhaka"),
-            district = obj.optString("district", "Dhaka"),
-            area = obj.optString("area"),
-            validFrom = obj.optString("validFrom"),
-            validUntil = obj.optString("validUntil"),
-            terms = obj.optString("terms"),
-            sourceName = source.name,
-            sourceLink = obj.optString("sourceLink", source.url),
-            verificationStatus = "UNVERIFIED",
-            offerStatus = "ACTIVE",
-            lastVerifiedDate = "",
-            createdBy = uid,
-            createdAtMs = nowMs,
-            updatedAtMs = nowMs
-          )
+        val parsedOffers = if (isXml) {
+          parseOffersFromRss(trimmed, source, uid, nowMs)
+        } else {
+          parseOffersFromJson(trimmed, source, uid, nowMs)
+        }
+        val newOffers = mutableListOf<BdOffer>()
+        for (off in parsedOffers.take(50)) {
           val hash = off.computeDuplicateHash()
           if (!existingHashes.add(hash)) continue
           newOffers.add(off.copy(duplicateHash = hash))
@@ -635,7 +649,7 @@ class BdRepository(private val context: Context) {
           _offers.value = newOffers + _offers.value
         }
         updateSourceStatus(source.id, nowIso, "OK", "", newOffers.size)
-        appendLog(uid, label, "SYNC_SOURCE", "SOURCE", source.id, "Synced ${newOffers.size} new item(s) from ${source.name}")
+        appendLog(uid, label, "SYNC_SOURCE", "SOURCE", source.id, "Synced ${newOffers.size} new FEED item(s) from ${source.name}")
         persistToDisk()
         Result.success(newOffers.size)
       } catch (e: Exception) {
@@ -644,6 +658,175 @@ class BdRepository(private val context: Context) {
         Result.failure(e)
       }
     }
+
+  private fun parseOffersFromJson(raw: String, source: BdDataSource, uid: String, nowMs: Long): List<BdOffer> {
+    val arr = parseOffersJsonArray(raw)
+    val out = mutableListOf<BdOffer>()
+    for (i in 0 until minOf(arr.length(), 50)) {
+      val obj = arr.optJSONObject(i) ?: continue
+      val title = obj.optString("title", obj.optString("titleEn")).trim()
+      val merchant = obj.optString("merchantName", obj.optString("merchant", source.name)).trim()
+      if (title.isBlank() || merchant.isBlank()) continue
+      val category = obj.optString("category", source.category.ifBlank { "Other" })
+      val offerType = obj.optString("offerType", "Other")
+      val dealType = obj.optString("dealType").ifBlank { inferDealType(offerType, title) }
+      val link = obj.optString("sourceLink", source.url).let { if (it.startsWith("https://")) it else source.url }
+      out.add(
+        BdOffer(
+          id = newId(),
+          title = title,
+          titleBn = obj.optString("titleBn"),
+          description = obj.optString("description", obj.optString("descriptionEn")),
+          descriptionBn = obj.optString("descriptionBn"),
+          merchantName = merchant,
+          bankName = obj.optString("bankName", obj.optString("bank")),
+          cardType = obj.optString("cardType"),
+          offerType = offerType,
+          dealType = dealType,
+          category = category,
+          discountText = obj.optString("discountText", obj.optString("discount")),
+          discountPercent = obj.optInt("discountPercent", 0).coerceIn(0, 100),
+          cashbackPercent = obj.optDouble("cashbackPercent", 0.0).takeIf { !it.isNaN() } ?: 0.0,
+          promoCode = obj.optString("promoCode"),
+          division = obj.optString("division", "Dhaka"),
+          district = obj.optString("district", "Dhaka"),
+          area = obj.optString("area"),
+          validFrom = obj.optString("validFrom"),
+          validUntil = obj.optString("validUntil"),
+          expiresAtMillis = obj.optLong("expiresAtMillis", 0L),
+          terms = obj.optString("terms", obj.optString("termsEn")),
+          termsBn = obj.optString("termsBn"),
+          sourceName = source.name,
+          sourceLink = link,
+          sourceStatus = "FEED",
+          bannerKey = obj.optString("bannerKey").ifBlank { inferBannerKey(category) },
+          verificationStatus = "UNVERIFIED",
+          offerStatus = "ACTIVE",
+          lastVerifiedDate = "",
+          createdBy = uid,
+          createdAtMs = nowMs,
+          updatedAtMs = nowMs
+        )
+      )
+    }
+    return out
+  }
+
+  private fun parseOffersFromRss(raw: String, source: BdDataSource, uid: String, nowMs: Long): List<BdOffer> {
+    val out = mutableListOf<BdOffer>()
+    val parser = Xml.newPullParser()
+    parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+    parser.setInput(StringReader(raw))
+
+    var inItem = false
+    var currentTag = ""
+    var title = ""
+    var link = ""
+    var description = ""
+    var pubDate = ""
+    var event = parser.eventType
+
+    while (event != XmlPullParser.END_DOCUMENT && out.size < 50) {
+      when (event) {
+        XmlPullParser.START_TAG -> {
+          val tag = parser.name.lowercase(Locale.US)
+          if (tag == "item" || tag == "entry") {
+            inItem = true
+            title = ""; link = ""; description = ""; pubDate = ""
+          } else if (inItem) {
+            currentTag = tag
+            if (tag == "link") {
+              val href = parser.getAttributeValue(null, "href").orEmpty()
+              if (href.isNotBlank()) link = href.trim()
+            }
+          }
+        }
+        XmlPullParser.TEXT -> {
+          if (inItem) {
+            val txt = parser.text.orEmpty()
+            when (currentTag) {
+              "title" -> title += txt
+              "link" -> if (link.isBlank()) link += txt
+              "description", "summary", "content" -> description += txt
+              "pubdate", "updated", "published" -> pubDate += txt
+            }
+          }
+        }
+        XmlPullParser.END_TAG -> {
+          val tag = parser.name.lowercase(Locale.US)
+          if (tag == "item" || tag == "entry") {
+            val cleanTitle = stripHtml(title).trim().take(200)
+            val cleanDesc = stripHtml(description).trim().take(600)
+            val safeLink = link.trim().let { if (it.startsWith("https://")) it else source.url }
+            if (cleanTitle.isNotBlank()) {
+              val cat = source.category.ifBlank { "Other" }
+              out.add(
+                BdOffer(
+                  id = newId(),
+                  title = cleanTitle,
+                  description = cleanDesc,
+                  merchantName = source.name,
+                  offerType = "Seasonal Offer",
+                  dealType = inferDealType("", "$cleanTitle $cleanDesc"),
+                  category = cat,
+                  discountText = "Live Feed",
+                  validFrom = pubDate.trim().take(40),
+                  terms = "Imported via HTTPS RSS feed. Confirm live terms on the official source link.",
+                  sourceName = source.name,
+                  sourceLink = safeLink,
+                  sourceStatus = "FEED",
+                  bannerKey = inferBannerKey(cat),
+                  verificationStatus = "UNVERIFIED",
+                  offerStatus = "ACTIVE",
+                  lastVerifiedDate = "",
+                  createdBy = uid,
+                  createdAtMs = nowMs,
+                  updatedAtMs = nowMs
+                )
+              )
+            }
+            inItem = false
+            currentTag = ""
+          } else {
+            currentTag = ""
+          }
+        }
+      }
+      event = parser.next()
+    }
+    return out
+  }
+
+  private fun stripHtml(raw: String): String =
+    raw.replace(Regex("<[^>]*>"), " ")
+      .replace("&amp;", "&")
+      .replace("&lt;", "<")
+      .replace("&gt;", ">")
+      .replace("&quot;", "\"")
+      .replace("&#39;", "'")
+      .replace(Regex("\\s+"), " ")
+
+  private fun inferDealType(offerType: String, text: String): String {
+    val combined = "$offerType $text".lowercase(Locale.US)
+    return when {
+      combined.contains("bogo") || combined.contains("b1g1") || combined.contains("buy 1 get 1") -> "B1G1"
+      combined.contains("emi") -> "EMI"
+      combined.contains("cashback") -> "CASHBACK"
+      combined.contains("bank") || combined.contains("card") || combined.contains("amex") -> "BANK_CARD"
+      combined.contains("discount") || combined.contains("off") -> "DISCOUNT"
+      else -> "ONLINE_DEAL"
+    }
+  }
+
+  private fun inferBannerKey(category: String): String {
+    val c = category.lowercase(Locale.US)
+    return when {
+      c.contains("bank") || c.contains("card") || c.contains("mfs") -> "banking"
+      c.contains("restaurant") || c.contains("dining") || c.contains("food") -> "dining"
+      c.contains("hotel") || c.contains("motel") || c.contains("resort") || c.contains("airline") || c.contains("travel") -> "travel"
+      else -> "shopping"
+    }
+  }
 
   private fun parseOffersJsonArray(raw: String): JSONArray {
     val trimmed = raw.trim()
